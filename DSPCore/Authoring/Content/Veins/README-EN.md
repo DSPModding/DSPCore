@@ -4,7 +4,7 @@ DSPCore allocates vein IDs from the bound mod and local key, expands `LDB.veins`
 
 ## Declaration and distribution
 
-Register once the product ID is known in `Awake` or a data phase, by the end of `DataFinalFixes`. The sample uses the aluminum ore item ID as `oreItemId`. See the [complete example](Examples/AluminumVein.md).
+Register once the product ID is known in `Awake` or a data phase, by the end of `FinalizeProtos`. The sample uses the aluminum ore item ID as `oreItemId`. See the [complete example](Examples/AluminumVein.md).
 
 ```csharp
 var mod = DspCore.Bind(this);

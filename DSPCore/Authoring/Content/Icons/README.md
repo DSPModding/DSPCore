@@ -11,18 +11,18 @@
 ## 已有原型换图
 
 ```csharp
-var mod = DspCore.Bind(this).UseResourceAssembly("Example.Resource.dll");
-mod.Resources.MountResourceAssembly("Example.Icons", "Assets/example/icons/");
-mod.DataUpdates(data =>
+var mod = DspCore.Bind(this);
+var source = mod.Resources.FromAssembly("Example.Resource.dll");
+mod.ModifyProtos(data =>
 {
     var item = data.GetItem(1001);
-    if (item != null) item.IconPath = "Assets/example/icons/iron";
+    if (item != null) item.IconPath = source.Path("icons/iron");
 });
 ```
 
-示例使用清单名 `Example.Icons.iron.png`。前缀 `Example.Icons` 可带尾点。若图片在插件内，省略 `UseResourceAssembly`。也可用 `MountAssetBundle` 或 `MountIconDirectory` 挂载，详见[路径规则](../../Foundation/Resources/README.md#虚拟图标路径)。新原型创建时同样可以传入完整虚拟路径。UI 可用 `ModResources.TryGetIcon(path, out var sprite)` 或 `Resources.Load<Sprite>(path)` 复用精灵。
+示例使用清单名 `Example.Icons.iron.png`。若图片在插件内，用 `mod.Resources.FromAssembly(mod.Assembly)`。也可用 `FromAssetBundle` 或 `FromDirectory` 打开其他来源，详见[路径规则](../../Foundation/Resources/README.md#虚拟图标路径)。新原型创建时同样可以传入完整虚拟路径。UI 可用 `ModResources.TryGetIcon(path, out var sprite)` 或 `Resources.Load<Sprite>(path)` 复用精灵。
 
-请在插件 Awake 挂载资源，在 DataUpdates 或 DataFinalFixes 修改已有原型。虚拟路径忽略大小写，使用正斜杠并省去扩展名。框架在图集生成前检查物品、配方、科技和信号的 `IconPath`。命中挂载时更新已缓存的精灵，未命中时保留原有处理。原版教程没有图标字段。
+请在插件 Awake 挂载资源，在 ModifyProtos 或 FinalizeProtos 修改已有原型。虚拟路径忽略大小写，使用正斜杠并省去扩展名。框架在图集生成前检查物品、配方、科技和信号的 `IconPath`。命中挂载时更新已缓存的精灵，未命中时保留原有处理。原版教程没有图标字段。
 
 独立配方图标优先，路径为空且未单独绑定图标的配方继承首个产物的精灵。物品只给缺少图标的建筑模型补图。重新挂载会替换同一模组在该前缀下的缓存，其他模组不能占用同一前缀。图集生成后改路径或重新挂载不会自动重建图集。
 
@@ -38,7 +38,9 @@ item.SetCargoIconDesc(desc);
 
 ## 图集容量与贴图格式
 
-原版图集为 `25×25`，扣除保留格可容纳 624 个唯一图标。需要更多空间时框架按需扩展到 `32×32`、`40×40`、`50×50` 或 `64×64`，同步更新材质缓冲区、文本图标 UV、UI 网格和世界着色器。
+创建或重建 IconSet 时，DSPCore 统计物品、矿脉、配方、科技和信号的图标。同一精灵或同一贴图区域只算一次。预留 0 号空格后，选能容纳全部图标的最小正方形，单边 25 至 64 格。624 个图标用 25×25，625 个用 26×26，700 个用 27×27。每格 80×80 像素。已加载的图集要等销毁并重新创建时才会调整大小。
+
+材质缓冲区、文本 UV、UI 与世界着色器使用同一实际网格。D3D11 补丁不可用或失败时沿用当前着色器的网格，初始为 25。64×64 最多容纳 4095 个图标。容量不足时信号优先于科技，溢出图标指向 0 号空格并记录警告。
 
 PNG 解码后转为带 mipmap 的 `ARGB32`，使用双线性过滤和 Clamp 边界。包内纹理保留导入格式。图集写入时，非 `ARGB32` 或非 `80×80` 图标通过临时 `RenderTexture` 采样。请在使用期间保持 AssetBundle 已加载。
 

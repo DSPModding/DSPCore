@@ -24,16 +24,7 @@ internal static class LocalizationRuntime
     private static Dictionary<string, int>? ownedIndex;
     private static readonly object Sync = new();
 
-    internal const string FallbackOptionSection = "Localization";
-    internal const string FallbackOptionKey = "FallbackOrder";
-    internal const string FallbackOptionTitleKey = "dspcore.localization.fallback-order";
-    internal const string FallbackOptionTipKey = "dspcore.localization.fallback-order.tip";
-
-    public static void Initialize()
-    {
-        LoadLocaleOverrides();
-        InitializeFallbackOption();
-    }
+    public static void Initialize() => LoadLocaleOverrides();
 
     internal static void ResetForTests()
     {
@@ -46,33 +37,6 @@ internal static class LocalizationRuntime
         }
     }
 
-    private static void InitializeFallbackOption()
-    {
-        DspCore.Resources.RegisterModDefaultLanguage(DSPCorePlugin.PluginGuid, "zh-CN");
-        DspCore.Resources.RegisterLocalization(new LocalizationEntry(FallbackOptionTitleKey, "zh-CN", "翻译回退优先级", DSPCorePlugin.PluginGuid));
-        DspCore.Resources.RegisterLocalization(new LocalizationEntry(FallbackOptionTitleKey, "en-US", "Translation Fallback Order", DSPCorePlugin.PluginGuid));
-        DspCore.Resources.RegisterLocalization(new LocalizationEntry(FallbackOptionTipKey, "zh-CN", "当前游戏语言永远最优先；缺翻时按此顺序依次回退，遇到「原始 Key」时立即停止。", DSPCorePlugin.PluginGuid));
-        DspCore.Resources.RegisterLocalization(new LocalizationEntry(FallbackOptionTipKey, "en-US", "Current game language is always first. Missing keys follow this order and stop immediately at Raw Key.", DSPCorePlugin.PluginGuid));
-
-        var entry = Options.CorePage()
-            .Section(FallbackOptionSection)
-            .BindString(
-                FallbackOptionKey,
-                LocalizationFallbackPolicy.DefaultOrderString,
-                FallbackOptionTipKey)
-            .DisplayName(FallbackOptionTitleKey).Tooltip(FallbackOptionTipKey).CanReset().ShowInSettings();
-        Options.UpdateOptionMetadata(DSPCorePlugin.PluginGuid, entry.Section, entry.Key, d => d with { ApplyImmediately = true });
-
-        LocalizationFallbackPolicy.SetActiveOrder(entry.Value);
-        entry.Changed += value =>
-        {
-            LocalizationFallbackPolicy.SetActiveOrder(value);
-            DspCore.Resources.NotifyLocalizationChanged();
-            ReapplyAllLoadedLanguages();
-        };
-    }
-
-    // Batch late registrations on the game thread, including edits to existing keys and default languages.
     internal static void ApplyPendingChanges()
     {
         if (appliedRevision != DspCore.Resources.LocalizationRevision) ReapplyAllLoadedLanguages();
@@ -168,18 +132,11 @@ internal static class LocalizationRuntime
         {
             var key = entry.Key;
             if (!visited.Add(key) || !names.TryGetValue(key, out var slot) || (uint)slot >= (uint)table.Length) continue;
-            // A missing language may fall back only in a slot allocated by DSPCore.
-            if (ownedKeys.Contains(key))
-            {
-                table[slot] = DspCore.Resources.TryTranslateWithFallback(key, language, out var resolved) ? resolved : key;
-            }
-            else if (DspCore.Resources.TryTranslateDirect(key, language, out var direct))
-            {
-                table[slot] = direct;
-            }
+            if (DspCore.Resources.TryTranslateDirect(key, language, out var direct)) table[slot] = direct;
+            else if (ownedKeys.Contains(key) && string.IsNullOrWhiteSpace(table[slot])) table[slot] = key;
         }
 
-        // Copy the resolved slot after vanilla text, mod fallbacks and direct player overrides have settled.
+        // Copy the resolved slot after vanilla text, mod translations and same-language overrides have settled.
         foreach (var (target, source) in KeyBindRuntime.GetLabelAliases())
         {
             if (!ownedKeys.Contains(target) || !names.TryGetValue(target, out var slot) || (uint)slot >= (uint)table.Length) continue;

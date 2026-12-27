@@ -21,10 +21,10 @@ TabSlot machinesTab = mod.RegisterTab(
 
 Use a stable local `id` without a colon. The bound `mod` supplies the owner. Keep the returned `TabSlot` and read `machinesTab.Value` for the game category number. To find another mod’s page, use `TabSlot.TryGet("other.mod:machines", out var tab)`. This matches only the specified owner. A short ID must be globally unique.
 
-`Value` is a runtime number. Save a stable page identity and the row and column, then resolve the slot again on load. Another mod may register a page after yours. For optional integration, check the qualified key in `DataUpdates` before moving an existing item. The item owner and tab owner can differ.
+`Value` is a runtime number. Save a stable page identity and the row and column, then resolve the slot again on load. Another mod may register a page after yours. For optional integration, check the qualified key in `ModifyProtos` before moving an existing item. The item owner and tab owner can differ.
 
 ```csharp
-mod.DataUpdates(data =>
+mod.ModifyProtos(data =>
 {
     if (TabSlot.TryGet("other.mod:machines", out var page))
         data.GetItem(2303).SetGridIndex(page, 1, 5);
@@ -33,10 +33,10 @@ mod.DataUpdates(data =>
 
 ## Reuse a technology icon
 
-To reuse a vanilla tech icon, read its `IconPath` during `mod.Data`. This example uses the `en-US` Vanilla template. It copies the path at registration time.
+To reuse a vanilla tech icon, read its `IconPath` during `mod.CreateProtos`. This example uses the `en-US` Vanilla template. It copies the path at registration time.
 
 ```csharp
-mod.Data(data =>
+mod.CreateProtos(data =>
 {
     mod.RegisterTab("FE.Tab", "Fractionation", data.GetTech(Vanilla.Tech.DeuteriumFractionation).IconPath);
 });
@@ -71,7 +71,7 @@ itemProto.GridIndex = TabSlot.Vanilla(1).GridIndex(row: 2, index: 3);
 
 ## What This Block Does Not Own
 
-- It does not register items or recipes directly. Items and recipes still go through `mod.Data(...)` and use their own `GridIndex` to point at a cell inside a page.
+- It does not register items or recipes directly. Items and recipes still go through `mod.CreateProtos(...)` and use their own `GridIndex` to point at a cell inside a page.
 - It does not support every DSP UI surface. Current coverage is vanilla item picker, recipe picker, replicator window, signal picker, and tag-icon picker.
 - Blueprint icons, description icons, smart-input icons, and other vanilla surfaces that reuse signal/tag pickers benefit from this. DSPCore does not skip tab-button injection based on GenesisBook, OrbitalRing, FE, or similar plugin GUIDs. Truly rebuilt third-party picker surfaces that do not reuse vanilla pickers need dedicated adapters.
 - It does not create icons or localization; use Icons and Resources for those.

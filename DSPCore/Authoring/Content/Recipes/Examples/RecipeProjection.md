@@ -15,7 +15,7 @@
 
 ## 运行时前提
 
-在 `Data`、`DataUpdates` 或 `DataFinalFixes` 阶段完成声明。DSPCore 会在 `ProtoRegistrationRuntime.RebuildDerivedCaches()` 中按最终配方 ID 重建只读查表；装配机耗电、产物溢出和配方提示都读取这张表。
+在 `CreateProtos`、`ModifyProtos` 或 `FinalizeProtos` 阶段完成声明。DSPCore 会在 `ProtoRegistrationRuntime.RebuildDerivedCaches()` 中按最终配方 ID 重建只读查表；装配机耗电、产物溢出和配方提示都读取这张表。
 
 ## 常见误用
 

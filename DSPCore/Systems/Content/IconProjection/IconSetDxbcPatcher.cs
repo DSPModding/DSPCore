@@ -44,11 +44,10 @@ internal static class IconSetDxbcPatcher
     public static int SelectGridCount(int uniqueIconCount)
     {
         // Slot 0 is reserved as empty, so usable capacity is (grid * grid - 1).
-        if (uniqueIconCount < 25 * 25) return 25;
-        if (uniqueIconCount < 32 * 32) return 32;
-        if (uniqueIconCount < 40 * 40) return 40;
-        if (uniqueIconCount < 50 * 50) return 50;
-        return MaxGridCount;
+        if (uniqueIconCount < 0) throw new ArgumentOutOfRangeException(nameof(uniqueIconCount));
+        if (uniqueIconCount < VanillaGridCount * VanillaGridCount) return VanillaGridCount;
+        if (uniqueIconCount >= MaxGridCount * MaxGridCount) return MaxGridCount;
+        return (int)Math.Ceiling(Math.Sqrt(uniqueIconCount + 1));
     }
 
     public static byte[] DecodeLz4Block(byte[] src, int srcOffset, int srcLen, int dstLen)

@@ -12,7 +12,7 @@ var mod = DspCore.Bind(this)
     .SetCompetitiveUploadBlocked();
 ```
 
-每一步立即生效并返回同一个 `ModContext`。后续调用失败时保留已生效的设置。对同一个插件实例重复绑定会返回原上下文。若大量外部散文件放在子目录，可在注册资源前调用 `mod.Resources.SetRootDirectory("assets")`，重复设置时相对路径始终从插件目录计算。旧版绑定参数和回调改为链式调用后需重新编译。
+每一步立即生效并返回同一个 `ModContext`。后续调用失败时保留已生效的设置。对同一个插件实例重复绑定会返回原上下文。散文件可用 `mod.Resources.FromDirectory("assets")` 单独打开，插件根目录保持不变。旧版绑定参数和回调改为链式调用后需重新编译。
 
 硬依赖 DSPCore 的插件未绑定、同一 GUID 对应多个程序集、实际资源独占冲突或多个整体重制模组并存时，DSPCore 会在主菜单说明原因并拦截新游戏、继续游戏和读档。仅声明软依赖或引用程序集而未绑定只会收到日志提示。主菜单演示仍可运行。见[冲突检查](../Diagnostics/README.md#模组冲突)。
 
@@ -23,11 +23,16 @@ DSPCore 在启动时初始化注册表并安装运行时补丁。引入 `using D
 在 `Awake` 里按顺序调用自己的配置和注册方法。旧版 `mod.RegisterModule` 调用需要改成直接调用并重新编译。若某一步失败后必须停止，先检查它的结果再调用下一步。
 
 ```csharp
-var mod = DspCore.Bind(this);
-RegisterOptions(mod);
-mod.Data(AddMachines);
-mod.DataUpdates(AdjustRecipes, o => o.After("other.mod"));
-mod.DataPostLoad(data => BuildRecipeIndex(data.Recipes));
+private static ModContext mod = null!;
+
+private void Awake()
+{
+    mod = DspCore.Bind(this);
+    RegisterOptions();
+    mod.CreateProtos(AddMachines);
+    mod.ModifyProtos(AdjustRecipes).After("other.mod");
+    mod.OnProtosLoaded(InitializeCalculator);
+}
 ```
 
 示例中的四个处理方法由模组提供。只登记需要的步骤。同一阶段的 `After` 和 `Before` 接收其他模组的 GUID，只约束已登记回调的顺序。可选依赖缺失时，先检查目标原型是否存在。见[数据阶段](../../Content/DataPhases/README.md)。

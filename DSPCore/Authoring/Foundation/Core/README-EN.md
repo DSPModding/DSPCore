@@ -12,7 +12,7 @@ var mod = DspCore.Bind(this)
     .SetCompetitiveUploadBlocked();
 ```
 
-Each call applies immediately and returns the same `ModContext`. Later failures leave earlier settings in effect. Binding the same plugin instance again returns that context. When a mod keeps many loose files in a subfolder, call `mod.Resources.SetRootDirectory("assets")` before registering resources; relative paths always start at the plugin directory. Migrate old binding arguments and callbacks to chained calls and recompile.
+Each call applies immediately and returns the same `ModContext`. Later failures leave earlier settings in effect. Binding the same plugin instance again returns that context. Open loose files with `mod.Resources.FromDirectory("assets")` without changing the plugin root. Migrate old binding arguments and callbacks to chained calls and recompile.
 
 DSPCore blocks new games, continuation and loading when a plugin with a hard dependency fails to bind, different assemblies share one GUID, exclusive resources conflict, or multiple total conversions are active. An unbound optional dependency or assembly reference alone generates a log warning. The menu demo can still run. See [conflict governance](../Diagnostics/README-EN.md#conflict-governance).
 
@@ -23,11 +23,16 @@ DSPCore initializes the registries and installs its runtime patches during start
 Call your setup methods in order in `Awake`. Replace old `mod.RegisterModule` calls with direct calls and recompile. If a failure should stop the next step, check the result first.
 
 ```csharp
-var mod = DspCore.Bind(this);
-RegisterOptions(mod);
-mod.Data(AddMachines);
-mod.DataUpdates(AdjustRecipes, o => o.After("other.mod"));
-mod.DataPostLoad(data => BuildRecipeIndex(data.Recipes));
+private static ModContext mod = null!;
+
+private void Awake()
+{
+    mod = DspCore.Bind(this);
+    RegisterOptions();
+    mod.CreateProtos(AddMachines);
+    mod.ModifyProtos(AdjustRecipes).After("other.mod");
+    mod.OnProtosLoaded(InitializeCalculator);
+}
 ```
 
 Your mod supplies the four handlers. Register only the steps you need. `After` and `Before` take other mods’ GUIDs and order registered callbacks within one phase. Check that optional targets exist before editing them. See [data phases](../../Content/DataPhases/README-EN.md).

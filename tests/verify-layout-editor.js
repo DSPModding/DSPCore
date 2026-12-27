@@ -33,10 +33,14 @@ for (const id of [1951, 1952]) {
   });
 }
 const exporter = Object.assign(Object.create(Exporter.prototype), {
-  store, modFilter: '__modified__', csharpPhase: 'DataUpdates'
+  store, modFilter: '__modified__', csharpPhase: 'ModifyProtos'
 });
 const code = exporter.generateCSharp();
 assert.ok(code.includes('internal static class LayoutOverrides'));
+assert.ok(code.includes('mod.CreateProtos(data =>') && code.includes('mod.ModifyProtos(data =>'));
+exporter.csharpPhase = 'FinalizeProtos';
+assert.ok(exporter.generateCSharp().includes('mod.FinalizeProtos(data =>'));
+exporter.csharpPhase = 'ModifyProtos';
 assert.deepEqual(JSON.parse(exporter.generateFullRevisedTables()).iconSet, state.iconSet);
 for (const snippet of [
   'mod.RegisterTab("tab"', 'tab3.GridIndex(row: 1, index: 1)',

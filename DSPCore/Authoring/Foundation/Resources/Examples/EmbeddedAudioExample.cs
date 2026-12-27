@@ -6,7 +6,7 @@ namespace ExampleMod;
 // This file is a documentation example and is excluded from DSPCore compilation.
 //
 // 用途：
-// - mod.Resources.AudioBank 从当前资源程序集的嵌入资源加载音频包，并按曲目名创建 AudioSource。
+// - ResourceSource.AudioBank 从附属 DLL的嵌入资源加载音频包，并按曲目名创建 AudioSource。
 // - AudioBank 负责 AudioSource 生命周期、交叉淡入淡出和退出时恢复原版 BGM。
 // - 选曲时机仍由模组决定，示例只根据传入索引切换固定曲目。
 public sealed class EmbeddedAudioExample
@@ -14,13 +14,15 @@ public sealed class EmbeddedAudioExample
     private static readonly string[] TrackNames = { "pre_1", "loop_1", "fin_1" };
     private readonly AudioBank Music;
 
+    // 在插件 Awake 中用已绑定的 mod 创建并保存实例。这里只指定音频包和曲目。
     public EmbeddedAudioExample(ModContext mod)
     {
-        Music = mod.Resources.AudioBank("ExampleMod.battlebgm", TrackNames);
+        var a = mod.Resources.FromAssembly("A.dll");
+        Music = a.AudioBank("audio/battlebgm", TrackNames);
     }
 
-    // 在插件启动或首次启用功能时调用；失败时保持原版 BGM。
-    // Call from plugin startup or first feature enable; failed loads leave vanilla BGM alone.
+    // 等游戏创建 Audios/BGM/universe-1 后调用；失败时保持原版 BGM。
+    // Call once the game has created its BGM template; failed loads leave vanilla BGM alone.
     public void Start()
     {
         if (!Music.Load())

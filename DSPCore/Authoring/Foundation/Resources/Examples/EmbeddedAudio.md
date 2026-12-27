@@ -1,12 +1,8 @@
 # 嵌入音频包与 BGM 覆盖 / Embedded Audio Bank
 
-本场景用于把当前资源程序集中的嵌入 AssetBundle 音频作为覆盖 BGM 播放，并在结束后恢复原版 BGM。
+在插件旁的 A.dll 中嵌入 A.audio.battlebgm，可同时存放图标和翻译。用 `a.AudioBank("audio/battlebgm", TrackNames)` 创建播放器。
 
-Use this scenario to play an embedded AssetBundle from the selected resource assembly as override BGM and restore vanilla BGM when done.
-
-若音频包在附属 DLL 中，请先调用 `mod.UseResourceAssembly("Example.Resource.dll")`，再创建音频包。默认使用插件程序集。
-
-Call `mod.UseResourceAssembly("Example.Resource.dll")` before creating the bank for audio in a companion DLL. The plugin assembly is the default.
+Embed A.audio.battlebgm alongside icons and translations in A.dll next to the plugin. Use `a.AudioBank("audio/battlebgm", TrackNames)` to create the player.
 
 ## 适用时机
 
@@ -16,7 +12,7 @@ Call `mod.UseResourceAssembly("Example.Resource.dll")` before creating the bank 
 
 ## 关键参数
 
-- `embeddedResourceName`：嵌入 AssetBundle 的 manifest 资源名，例如 `ExampleMod.battlebgm`，不是文件路径。
+- `relativePath` 指向内嵌音频包，例如 `audio/battlebgm`。
 - `trackNames`：包内 `AudioClip` 名称列表，顺序固定曲目索引；`Play(int index)` / `Play(string trackName)` 都按这个列表定位。
 - `fade`：交叉淡入淡出秒数，`0` 表示立即切换；恢复原版时同样可指定淡出秒数。
 - `loop` / `startTime`：单曲循环标记和起始播放时间，可按曲目规则由模组决定。

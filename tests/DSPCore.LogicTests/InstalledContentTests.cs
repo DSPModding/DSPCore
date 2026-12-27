@@ -43,6 +43,22 @@ internal static partial class Program
                 Equal("missing.key", display.GetValue(obj), type + " missing translation");
             }
 
+            // Read the actual language slots built by DSPCore through the installed game's string extension.
+            const string ticket = "电磁奖券";
+            var mod = DspCore.Bind("installed.translations", ModKind.Standard);
+            mod.Localization.Add(ticket, en: "Electromagnetic Ticket", ja: "電磁チケット");
+            Localization.Languages = [new() { lcId = Localization.LCID_ENUS }, new() { lcId = Localization.LCID_ZHCN }, new() { lcId = Localization.LCID_JAJA }];
+            Localization.strings = [[], [], []];
+            LocalizationRuntime.ReapplyAllLoadedLanguages();
+            locale.GetField("namesIndexer", flags)!.SetValue(null, Localization.namesIndexer);
+            var translate = locale.GetMethod("Translate", flags, null, [typeof(string)], null)!.CreateDelegate<Func<string, string>>();
+            foreach (var (index, text) in new[] { (0, "Electromagnetic Ticket"), (1, ticket), (2, "電磁チケット"), (1, ticket) })
+            {
+                locale.GetField("currentStrings", flags)!.SetValue(null, Localization.strings[index]);
+                Equal(text, translate(ticket), "installed Translate uses only the selected language");
+            }
+            Console.WriteLine("[PASS] Installed Translate reads registered English, raw Chinese key, Japanese and raw key again");
+
             var ui = loader.LoadFromAssemblyPath(Path.Combine(managed, "UnityEngine.UI.dll"));
             var mapping = ui.GetType("UnityEngine.UI.Youthcat.TextIconMapping", true)!;
             var encode = mapping.GetMethod("StringToKey", new[] { typeof(string) })!.CreateDelegate<Func<string, uint>>();

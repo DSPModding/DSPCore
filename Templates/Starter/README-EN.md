@@ -25,6 +25,6 @@ The first run only logs the binding. See `DSPCore/Authoring/AI.md` and the modul
 Copy `Templates/Resource` next to the Starter folder. Run `dotnet build Resource.csproj -c Release` from Resource. Copy `bin/Release/Starter.Resource.dll` next to the plugin DLL. Add these lines after binding in `Awake` to load both language tables.
 
 ```csharp
-mod.UseResourceAssembly("Starter.Resource.dll");
-mod.Localization.Load("Starter.Locale");
+var resources = mod.Resources.FromAssembly("Starter.Resource.dll");
+mod.Localization.Load(resources, "Locale");
 ```

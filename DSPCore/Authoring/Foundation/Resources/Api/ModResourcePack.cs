@@ -40,10 +40,10 @@ public sealed partial class ModResourcePack
     /// 默认嵌入资源程序集。
     /// Default assembly for embedded resources.
     /// </summary>
-    public Assembly Assembly { get; internal set; }
+    public Assembly Assembly { get; }
 
     /// <summary>设置磁盘资源根目录，相对路径始终从插件目录解析。Sets the disk resource root directory, always resolving relative paths from the plugin directory.</summary>
-    public ModResourcePack SetRootDirectory(string path)
+    internal ModResourcePack SetRootDirectory(string path)
     {
         var root = ResourcePaths.Combine(baseDirectory, ModContext.RequireText(path, nameof(path)));
         DspCore.Resources.RegisterResource(new ResourceDescriptor(OwnerModGuid + ".root", OwnerModGuid, OwnerModGuid, root));
@@ -126,8 +126,8 @@ public sealed partial class ModResourcePack
         return IconRuntime.LoadResourceAssembly(path);
     }
 
-    /// <summary>将当前资源程序集内指定前缀下的 PNG 挂载到虚拟路径，自动补齐前缀尾点。Mounts PNGs from the current resource assembly and appends the trailing dot to the resource prefix when needed.</summary>
-    public IReadOnlyList<string> MountResourceAssembly(string resourcePrefix, string virtualPathPrefix) =>
+    /// <summary>将插件程序集内指定前缀下的 PNG 挂载到虚拟路径，自动补齐前缀尾点。Mounts PNGs from the plugin assembly and appends the trailing dot to the resource prefix when needed.</summary>
+    internal IReadOnlyList<string> MountResourceAssembly(string resourcePrefix, string virtualPathPrefix) =>
         MountResourceAssembly(Assembly, ResourcePaths.ManifestPrefix(resourcePrefix), virtualPathPrefix).IconPaths;
 
     /// <summary>加载独立资源 DLL 并把匹配的 PNG 挂载到虚拟前缀。 Loads a standalone resource DLL and mounts the matching PNGs under a virtual prefix.</summary>
@@ -152,6 +152,7 @@ public sealed partial class ModResourcePack
     public (UnityEngine.AssetBundle Bundle, IReadOnlyList<string> IconPaths) MountAssetBundle(string bundlePath, string virtualPathPrefix, string? assetNamePrefix = null,
         UnityEngine.Material[]? materialOverrides = null)
     {
+        CheckPrefix(virtualPathPrefix);
         var path = VirtualIconSourcePath.Resolve(bundlePath, OwnerModGuid, ownerAssembly, RootPath);
         var mount = MountedBundleRuntime.MountFile(OwnerModGuid, path, virtualPathPrefix, assetNamePrefix, materialOverrides);
         return (mount.Bundle!, mount.IconPaths);
@@ -161,6 +162,7 @@ public sealed partial class ModResourcePack
     public (UnityEngine.AssetBundle Bundle, IReadOnlyList<string> IconPaths) MountAssetBundle(UnityEngine.AssetBundle bundle, string virtualPathPrefix,
         string? assetNamePrefix = null, UnityEngine.Material[]? materialOverrides = null)
     {
+        CheckPrefix(virtualPathPrefix);
         var mount = MountedBundleRuntime.Mount(OwnerModGuid, bundle, bundle?.name ?? string.Empty, virtualPathPrefix, assetNamePrefix, materialOverrides);
         return (mount.Bundle!, mount.IconPaths);
     }
@@ -185,7 +187,7 @@ public sealed partial class ModResourcePack
     }
 
     /// <summary>将本地目录及子目录中的 PNG 挂载到虚拟前缀。 Mounts PNGs from a local directory and its subdirectories under a virtual prefix.</summary>
-    public IReadOnlyList<string> MountIconDirectory(string directoryPath, string virtualPathPrefix)
+    internal IReadOnlyList<string> MountIconDirectory(string directoryPath, string virtualPathPrefix)
     {
         var path = VirtualIconSourcePath.Resolve(directoryPath, OwnerModGuid, ownerAssembly, RootPath, directory: true);
         return MountIcons(virtualPathPrefix, path, string.Empty,
@@ -194,6 +196,7 @@ public sealed partial class ModResourcePack
 
     private VirtualIconMount MountIcons(string prefix, string source, string sourcePrefix, Func<VirtualIconLoadResult> load)
     {
+        CheckPrefix(prefix);
         var mount = VirtualIconRegistry.Add(prefix, OwnerModGuid, source, sourcePrefix, load);
         MountedBundleRuntime.Replace(mount);
         return mount;
@@ -380,6 +383,12 @@ public sealed partial class ModResourcePack
     /// <summary>读取本模组资源文件的字节。Reads the bytes of a resource file for this mod.</summary>
     public bool TryReadBytes(string relativePath, out byte[] data, out string resolvedPath, string? keyword = null) =>
         DspCore.Resources.TryReadBytes(OwnerModGuid, relativePath, out data, out resolvedPath, keyword);
+
+    private static void CheckPrefix(string prefix)
+    {
+        if (prefix != null && prefix.StartsWith(ResourceSource.Reserved, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Cannot overlap private resource paths.", nameof(prefix));
+    }
 
     private static string Normalize(string path)
     {

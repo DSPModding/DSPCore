@@ -40,7 +40,7 @@ internal static class MountedBundleRuntime
         return bundle;
     }
 
-    internal static VirtualIconMount MountFile(string owner, string path, string prefix, string? sourcePrefix, Material[]? overrides)
+    internal static VirtualIconMount MountFile(string owner, string path, string prefix, string? sourcePrefix, Material[]? overrides, Action<string>? indexName = null)
     {
         lock (BundleGate)
         {
@@ -48,7 +48,7 @@ internal static class MountedBundleRuntime
             var bundle = LoadFile(path, out var created) ?? throw new InvalidDataException($"Cannot load AssetBundle '{path}'.");
             try
             {
-                return Mount(owner, bundle, path, prefix, sourcePrefix, overrides);
+                return Mount(owner, bundle, path, prefix, sourcePrefix, overrides, indexName);
             }
             catch
             {
@@ -59,13 +59,13 @@ internal static class MountedBundleRuntime
     }
 
     internal static VirtualIconMount Mount(string owner, AssetBundle bundle, string source, string prefix,
-        string? sourcePrefix, Material[]? overrides)
+        string? sourcePrefix, Material[]? overrides, Action<string>? indexName = null)
     {
         if (bundle == null) throw new ArgumentNullException(nameof(bundle));
         var assets = new Dictionary<string, Asset>(StringComparer.OrdinalIgnoreCase);
         var materials = (Material[]?)overrides?.Clone();
         var mount = VirtualIconRegistry.Add(prefix, owner, source, sourcePrefix ?? string.Empty,
-            () => VirtualIconLoader.LoadBundle(bundle, sourcePrefix, prefix, assets, materials), assets, bundle);
+            () => VirtualIconLoader.LoadBundle(bundle, sourcePrefix, prefix, assets, materials, indexName), assets, bundle);
         Replace(mount, assets);
         return mount;
     }

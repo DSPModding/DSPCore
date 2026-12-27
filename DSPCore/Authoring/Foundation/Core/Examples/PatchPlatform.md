@@ -25,7 +25,7 @@ DSPCore 会在 `DSPCorePlugin.Awake()` 装配内置运行时补丁后调用已�
 ## 常见误用
 
 - 不要把具体功能运行时类放到 Core；Core 只保存作者声明，具体 patch 逻辑应留在所属系统或模组自己的运行时代码。
-- 不要用条件补丁替代 `Lifecycle`、`mod.Data(...)` 或 `Saves`；已有专门生命周期时优先用专门能力。
+- 不要用条件补丁替代 `Lifecycle`、`mod.CreateProtos(...)` 或 `Saves`；已有专门生命周期时优先用专门能力。
 - 不要在 `apply` 里假设游戏存档、星球工厂或 UI surface 已存在。
 
 代码示例见 `PatchPlatformExample.cs`。

@@ -4,6 +4,9 @@
     <AssemblyName>DSPCore.IconFixture</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="sample.png" LogicalName="Fixture.Icons.sample.png" />
+    <EmbeddedResource Include="sample.png" LogicalName="Example.Icons.icons.sample.png" />
+    <EmbeddedResource Include="translations.json" LogicalName="Fixture.labels.json" />
+    <EmbeddedResource Include="EmbeddedContent.json" LogicalName="Fixture.content.json" />
+    <EmbeddedResource Include="embedded-icon.bytes" LogicalName="Fixture.audio.bank" />
   </ItemGroup>
 </Project>

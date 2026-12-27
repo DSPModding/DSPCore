@@ -2,27 +2,20 @@ using DSPCore;
 
 namespace ExampleMod;
 
-// 本文件是文档示例，不参与 DSPCore 编译。
-// This file is a documentation example and is excluded from DSPCore compilation.
-//
-// 用途：
-// - 已经拿到 RecipeProto 时，用对象扩展方法完成 GridIndex、图标绑定，再在对应阶段注册。
-// - 在 Data 中先声明依赖的物品，再登记配方。
-//
-// Usage:
-// - Prepare the RecipeProto fields before calling this chain.
-// - Register before DSPCore applies proto phases.
 public static class RecipeAuthoringChainExample
 {
     public static void Register(ModContext mod, RecipeProto recipeProto, TabSlot tab)
     {
-        mod.Resources.MountIconDirectory("icons", "Assets/ExampleRecipes/");
-        recipeProto.IconPath = "Assets/ExampleRecipes/example-recipe";
+        // 本地开发时，在 Awake 调用 Register。用当前资源根下的 PNG 立即设置配方图标。
+        var source = mod.Resources.FromDirectory(".");
+        recipeProto.IconPath = source.Path("icons/example-recipe");
 
         recipeProto
             .SetIconTag("exrcp")
             .SetProductive(false)
             .SetGridIndex(tab, row: 1, index: 6);
-        mod.Data(data => data.RegisterRecipe("recipe", recipeProto));
+
+        // 此处只登记回调。若原料或产物是新物品，请在这条配方之前登记它们。
+        mod.CreateProtos(data => data.RegisterRecipe("recipe", recipeProto));
     }
 }

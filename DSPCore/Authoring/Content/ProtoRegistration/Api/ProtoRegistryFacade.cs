@@ -15,7 +15,6 @@ internal sealed class ProtoRegistryFacade
     private readonly Dictionary<ProtoKind, HashSet<int>> registeredIdsByKind = new();
     private readonly Dictionary<(ProtoKind Kind, string OwnerModGuid, string Key), int> registeredStableIdIndex = new();
     private readonly Dictionary<(string OwnerModGuid, string Key), int> registeredStableIdAnyKindIndex = new();
-    private int nextPhaseActionOrder;
 
     internal bool HasModel(int id) => HasRegisteredId(ProtoKind.Model, id);
 
@@ -174,9 +173,9 @@ internal sealed class ProtoRegistryFacade
     /// <param name="configure">阶段回调。Phase callback.</param>
     /// <param name="priority">同阶段执行顺序，数值越小越早。Execution order within the phase; lower runs earlier.</param>
     /// <param name="purpose">注册目的说明。Registration purpose.</param>
-    public void RegisterPhaseAction(string ownerModGuid, CoreDataPhase phase, Action<ProtoPhaseContext> configure, int priority = 0, string? purpose = null)
+    public int RegisterPhaseAction(string ownerModGuid, CoreDataPhase phase, Action<ProtoPhaseContext> configure, int priority = 0, string? purpose = null)
     {
-        RegisterPhaseAction(ownerModGuid, phase, configure, null, null, priority, purpose);
+        return RegisterPhaseAction(ownerModGuid, phase, configure, null, null, priority, purpose);
     }
 
     /// <summary>
@@ -190,7 +189,7 @@ internal sealed class ProtoRegistryFacade
     /// <param name="before">必须在当前回调之后执行的模组 GUID 列表。Mod GUIDs that should run after this callback.</param>
     /// <param name="priority">无依赖约束时的排序优先级，数值越小越早。Tie-breaker priority; lower runs earlier.</param>
     /// <param name="purpose">注册目的说明。Registration purpose.</param>
-    public void RegisterPhaseAction(
+    public int RegisterPhaseAction(
         string ownerModGuid,
         CoreDataPhase phase,
         Action<ProtoPhaseContext> configure,
@@ -215,8 +214,21 @@ internal sealed class ProtoRegistryFacade
         lock (StableProtoIdRuntime.SyncRoot)
         {
             ProtoRegistrationRuntime.CheckRegistrationPhase(phase, callback: true, ownerModGuid);
+            // The append-only list keeps the registration index stable even when dispatch sorts a snapshot.
+            int index = phaseActions.Count;
             phaseActions.Add(new ProtoPhaseAction(ownerModGuid, phase, configure, priority, purpose,
-                nextPhaseActionOrder++, normalizedAfter, normalizedBefore));
+                index, normalizedAfter, normalizedBefore));
+            return index;
+        }
+    }
+
+    internal void UpdatePhaseAction(int index, Func<ProtoPhaseAction, ProtoPhaseAction> change)
+    {
+        lock (StableProtoIdRuntime.SyncRoot)
+        {
+            var action = phaseActions[index];
+            ProtoRegistrationRuntime.CheckRegistrationPhase(action.Phase, callback: true, action.OwnerModGuid);
+            phaseActions[index] = change(action);
         }
     }
 

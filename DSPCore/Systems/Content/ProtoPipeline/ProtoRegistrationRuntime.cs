@@ -21,7 +21,7 @@ internal static class ProtoRegistrationRuntime
     internal static void CheckBuilder(ProtoPhaseContext? origin, string owner)
     {
         if (origin == null ? started == 0 : ReferenceEquals(origin, current) && origin.Phase == CoreDataPhase.Data) return;
-        throw InvalidPhase(owner, "configure", "builder", "the original Data callback");
+        throw InvalidPhase(owner, "configure", "builder", "the original CreateProtos callback");
     }
 
     internal static bool CanMutate(ProtoAccessView view) => ReferenceEquals(current?.Access, view) &&
@@ -40,7 +40,7 @@ internal static class ProtoRegistrationRuntime
     {
         if ((started == 0 && phase == CoreDataPhase.Data) ||
             (phase != CoreDataPhase.PostLoad && current?.Phase == phase)) return;
-        throw InvalidPhase(current?.OwnerModGuid, "mutate", phase.ToString(), "Data, DataUpdates or DataFinalFixes in the current callback");
+        throw InvalidPhase(current?.OwnerModGuid, "mutate", phase.ToString(), "CreateProtos, ModifyProtos or FinalizeProtos in the current callback");
     }
 
     private static InvalidOperationException InvalidPhase(string? owner, string operation, string target, string allowed)
@@ -58,7 +58,7 @@ internal static class ProtoRegistrationRuntime
             return;
         }
         if (phase != CoreDataPhase.Data || started != 0 && (current?.Phase != phase || owner != null && current.OwnerModGuid != owner))
-            throw InvalidPhase(owner ?? current?.OwnerModGuid, "register", target, "startup or the owner's Data callback");
+            throw InvalidPhase(owner ?? current?.OwnerModGuid, "register", target, "startup or the owner's CreateProtos callback");
     }
 
     // Some loaders require Select(id) to succeed before the normal phase callbacks begin.
@@ -211,7 +211,7 @@ internal static class ProtoRegistrationRuntime
     internal static void RefreshVanillaProtos()
     {
         if (current?.Phase is not (CoreDataPhase.DataUpdates or CoreDataPhase.DataFinalFixes))
-            throw InvalidPhase(current?.OwnerModGuid, "refresh", "LDB", "DataUpdates or DataFinalFixes");
+            throw InvalidPhase(current?.OwnerModGuid, "refresh", "LDB", "ModifyProtos or FinalizeProtos");
         MatrixRuntime.EnsureInitialized();
         var registered = new HashSet<object>(DspCore.ProtoRegistration.GetAll().Select(e => e.Proto));
         PreloadOptionalLdbSet("milestones", registered);

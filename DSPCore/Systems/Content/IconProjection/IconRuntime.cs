@@ -250,7 +250,11 @@ internal static class IconRuntime
     {
         if (!AssemblyCache.TryGetValue(path, out var assembly) || assembly == null)
         {
-            AssemblyCache[path] = assembly = Assembly.LoadFrom(path);
+            assembly = Assembly.LoadFrom(path);
+            // LoadFrom may unify a different file with the same assembly identity.
+            if (!string.Equals(assembly.Location, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase))
+                assembly = Assembly.LoadFile(Path.GetFullPath(path));
+            AssemblyCache[path] = assembly;
         }
 
         return assembly;

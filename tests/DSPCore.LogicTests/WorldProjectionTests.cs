@@ -33,7 +33,7 @@ internal static partial class Program
             for (int i = 1; i < 49; i++) peer.CreateVein("ore" + i, 1102, VeinCategory.Rare, default).ShowInSandbox(i != 3).Register();
             var theme = new ThemeProto { ID = 1 };
             LDB.themes.dataArray = [theme];
-            mod.DataFinalFixes(_ => mod.ModifyPlanetTheme(1, t => t.SetRareVein(8, 0.1f, 0.4f, 0.2f, 0.8f)));
+            mod.FinalizeProtos(_ => mod.ModifyPlanetTheme(1, t => t.SetRareVein(8, 0.1f, 0.4f, 0.2f, 0.8f)));
             ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.PostLoad);
             SequenceEqual(new[] { 0.1f, 0.4f, 0.2f, 0.8f }, theme.RareSettings, "theme callback runs during final projection");
             Reject<InvalidOperationException>(() => draft.Register());

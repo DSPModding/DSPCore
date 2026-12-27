@@ -16,7 +16,7 @@
 
 ## 运行时前提
 
-`mod.SetPropertyDisplay(item, ...)` 跟随对象编号变化。`mod.SetPropertyDisplay(itemId, ...)` 需要在编号确定后调用，例如 `DataFinalFixes`。物品提示调用 `ItemProto.GetPropName` 和 `ItemProto.GetPropValue` 后，DSPCore 只在命中已登记的物品与属性键时替换结果，其他物品和原版属性键保持原样。所有模组都未注册时，两处补丁不会安装。
+`mod.SetPropertyDisplay(item, ...)` 跟随对象编号变化。`mod.SetPropertyDisplay(itemId, ...)` 需要在编号确定后调用，例如 `FinalizeProtos`。物品提示调用 `ItemProto.GetPropName` 和 `ItemProto.GetPropValue` 后，DSPCore 只在命中已登记的物品与属性键时替换结果，其他物品和原版属性键保持原样。所有模组都未注册时，两处补丁不会安装。
 
 ## 冲突与误用
 

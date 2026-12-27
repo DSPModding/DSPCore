@@ -32,12 +32,12 @@ public sealed class AudioBank
     /// <param name="embeddedResourceName">嵌入 AssetBundle 的 manifest 资源名。Manifest resource name of the embedded AssetBundle.</param>
     /// <param name="trackNames">包内 AudioClip 名称，顺序决定曲目索引。AudioClip names inside the bundle; their order defines track indices.</param>
     internal AudioBank(Assembly assembly, string embeddedResourceName, params string[] trackNames)
-    {
-        if (assembly == null)
-        {
-            throw new ArgumentNullException(nameof(assembly));
-        }
+        : this(null, assembly ?? throw new ArgumentNullException(nameof(assembly)), embeddedResourceName, trackNames) { }
 
+    internal AudioBank(ResourceSource source, string path, string[] names) : this(source, null, path, names) { }
+
+    private AudioBank(ResourceSource? source, Assembly? assembly, string embeddedResourceName, string[] trackNames)
+    {
         if (string.IsNullOrWhiteSpace(embeddedResourceName))
         {
             throw new ArgumentException("Embedded resource name cannot be empty.", nameof(embeddedResourceName));
@@ -56,7 +56,7 @@ public sealed class AudioBank
             }
         }
 
-        runtime = new EmbeddedAudioRuntime(assembly, embeddedResourceName, (string[])trackNames.Clone());
+        runtime = new EmbeddedAudioRuntime(source, assembly, embeddedResourceName, (string[])trackNames.Clone());
     }
 
     /// <summary>

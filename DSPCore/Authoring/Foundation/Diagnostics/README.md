@@ -55,7 +55,7 @@ string text = Errors.BuildDiagnosticText();
 
 ### 字段审计
 
-DSPCore 在 `Data` 前保留已有原型的引用，逐个比较 `Data`、`DataUpdates` 和 `DataFinalFixes` 回调前后的值。数组按内容比较，包括原地修改。两个阶段之间的原版改动会更新比较基准。新增原型、同一模组重复修改、不同字段和没有净变化的写入都不会触发警告。
+DSPCore 在 `CreateProtos` 前保留已有原型的引用，逐个比较 `CreateProtos`、`ModifyProtos` 和 `FinalizeProtos` 回调前后的值。数组按内容比较，包括原地修改。两个阶段之间的原版改动会更新比较基准。新增原型、同一模组重复修改、不同字段和没有净变化的写入都不会触发警告。
 
 | 原型 | 跟踪字段 |
 | --- | --- |

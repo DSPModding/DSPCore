@@ -17,17 +17,12 @@ internal sealed class ResourceRegistry
     private readonly Dictionary<(string Key, int Lcid, string? UnknownLanguage), LocalizationEntry> localizationIndex = new();
     // Merge player overrides on registration so lookups never have to copy a language map.
     private readonly Dictionary<string, Dictionary<int, string>> localizationByKey = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, string> localizationKeyOwners = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, int> modDefaultLanguages = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Dictionary<int, int>> modLanguageCounts = new(StringComparer.Ordinal);
     private readonly List<LocalizationEntry> localizationOverrides = new();
     private readonly Dictionary<(string Key, int Lcid, string? UnknownLanguage), LocalizationEntry> localizationOverrideIndex = new();
     private readonly object syncRoot = new();
     private int localizationRevision;
 
     internal int LocalizationRevision => Volatile.Read(ref localizationRevision);
-
-    internal void NotifyLocalizationChanged() => BumpLocalizationRevision();
 
     /// <summary>
     /// 注册一个资源根。
@@ -290,7 +285,6 @@ internal sealed class ResourceRegistry
 
         var lcid = LocalizationLanguages.ResolveId(entry.Language);
         var indexKey = GetLocalizationIndexKey(entry.Key, entry.Language, lcid);
-        var owner = string.IsNullOrWhiteSpace(entry.OwnerModGuid) ? string.Empty : entry.OwnerModGuid.Trim();
 
         lock (syncRoot)
         {
@@ -315,81 +309,8 @@ internal sealed class ResourceRegistry
                 }
 
                 if (!localizationOverrideIndex.ContainsKey(indexKey)) byLang[lcid] = entry.Value;
-
-                if (owner.Length > 0)
-                {
-                    var previousOwner = existingEntry == null || string.IsNullOrWhiteSpace(existingEntry.OwnerModGuid)
-                        ? string.Empty
-                        : existingEntry.OwnerModGuid.Trim();
-                    if (previousOwner.Length > 0 && !string.Equals(previousOwner, owner, StringComparison.Ordinal))
-                    {
-                        DecrementLanguageCount(previousOwner, lcid);
-                    }
-
-                    localizationKeyOwners[entry.Key] = owner;
-                    if (!string.Equals(previousOwner, owner, StringComparison.Ordinal))
-                    {
-                        IncrementLanguageCount(owner, lcid);
-                    }
-                }
             }
             BumpLocalizationRevision();
-        }
-    }
-
-    /// <summary>
-    /// 为指定模组声明原生默认语言，供玩家翻译回退链的「模组原生语言」槽位使用。
-    /// Declares a mod's native default language for the "mod" slot of the player's translation fallback order.
-    /// </summary>
-    public void RegisterModDefaultLanguage(string ownerModGuid, string language)
-    {
-        if (string.IsNullOrWhiteSpace(ownerModGuid)) return;
-        var lcid = LocalizationLanguages.ResolveId(language);
-        if (lcid <= 0) return;
-        lock (syncRoot)
-        {
-            var guid = ownerModGuid.Trim();
-            if (modDefaultLanguages.TryGetValue(guid, out var existing) && existing == lcid)
-            {
-                return;
-            }
-
-            modDefaultLanguages[guid] = lcid;
-            BumpLocalizationRevision();
-        }
-    }
-
-    internal int ResolveModDefaultLanguageId(string? ownerModGuid)
-    {
-        if (string.IsNullOrWhiteSpace(ownerModGuid)) return 0;
-        var guid = ownerModGuid!.Trim();
-        lock (syncRoot)
-        {
-            if (modDefaultLanguages.TryGetValue(guid, out var explicitLcid) && explicitLcid > 0)
-            {
-                return explicitLcid;
-            }
-
-            if (modLanguageCounts.TryGetValue(guid, out var counts) && counts.Count > 0)
-            {
-                var bestLcid = 0;
-                var bestCount = 0;
-                var bestRank = int.MaxValue;
-                foreach (var pair in counts)
-                {
-                    var rank = GetFallbackLanguageRank(pair.Key);
-                    if (pair.Value > bestCount || (pair.Value == bestCount && rank < bestRank))
-                    {
-                        bestCount = pair.Value;
-                        bestLcid = pair.Key;
-                        bestRank = rank;
-                    }
-                }
-
-                return bestCount > 0 ? bestLcid : 0;
-            }
-
-            return 0;
         }
     }
 
@@ -463,8 +384,8 @@ internal sealed class ResourceRegistry
     }
 
     /// <summary>
-    /// 查询已注册的文本，指定语言缺失时优先使用显式备用文本，否则遵循语言回退顺序。
-    /// Looks up registered text, preferring an explicit fallback on a requested-language miss and otherwise using the language fallback order.
+    /// 只查询请求的语言，缺译时返回调用方提供的文本或原键。
+    /// Checks only the requested language and returns the supplied text or key on a miss.
     /// </summary>
     /// <param name="key">本地化键。Localization key.</param>
     /// <param name="language">语言标识；为空时使用当前游戏语言。Language id; current game language is used when omitted.</param>
@@ -474,9 +395,7 @@ internal sealed class ResourceRegistry
     {
         if (string.IsNullOrWhiteSpace(key)) return fallback ?? string.Empty;
         if (TryTranslate(key, out var value, language)) return value;
-        if (fallback != null) return fallback;
-        int lcid = LocalizationLanguages.ResolveId(language);
-        return lcid > 0 && TryTranslateWithFallback(key, lcid, out value) ? value : key;
+        return fallback ?? key;
     }
 
     /// <summary>
@@ -531,7 +450,7 @@ internal sealed class ResourceRegistry
 
     private bool TryTranslateCore(string key, string? language, out string value)
     {
-        if (string.IsNullOrWhiteSpace(language)) return TryTranslateWithFallback(key, ResolveCurrentLanguageId(), out value);
+        if (string.IsNullOrWhiteSpace(language)) return TryTranslateDirect(key, ResolveCurrentLanguageId(), out value);
         var lcid = LocalizationLanguages.ResolveId(language);
         if (lcid > 0) return TryTranslateDirect(key, lcid, out value);
         var index = GetLocalizationIndexKey(key, language, lcid);
@@ -553,32 +472,6 @@ internal sealed class ResourceRegistry
         {
             if (localizationByKey.TryGetValue(key, out var translations) && translations.TryGetValue(lcid, out value!)) return true;
         }
-        value = string.Empty;
-        return false;
-    }
-
-    internal bool TryTranslateWithFallback(string key, int targetLanguageId, out string value, IReadOnlyList<string>? fallbackOrder = null)
-    {
-        if (string.IsNullOrWhiteSpace(key))
-        {
-            value = string.Empty;
-            return false;
-        }
-
-        lock (syncRoot)
-        {
-            if (!localizationByKey.TryGetValue(key, out var translations))
-            {
-                value = string.Empty;
-                return false;
-            }
-
-            if (targetLanguageId > 0 && translations.TryGetValue(targetLanguageId, out value!)) return true;
-            localizationKeyOwners.TryGetValue(key, out var owner);
-            if (LocalizationFallbackPolicy.TryResolve(key, targetLanguageId, translations, ResolveModDefaultLanguageId(owner),
-                    fallbackOrder, out value, out _)) return true;
-        }
-
         value = string.Empty;
         return false;
     }
@@ -642,48 +535,7 @@ internal sealed class ResourceRegistry
         list.Add(entry);
     }
 
-    private void IncrementLanguageCount(string owner, int lcid)
-    {
-        if (!modLanguageCounts.TryGetValue(owner, out var counts))
-        {
-            counts = new Dictionary<int, int>();
-            modLanguageCounts[owner] = counts;
-        }
-
-        counts[lcid] = counts.TryGetValue(lcid, out var existing) ? existing + 1 : 1;
-    }
-
-    private void DecrementLanguageCount(string owner, int lcid)
-    {
-        if (!modLanguageCounts.TryGetValue(owner, out var counts)) return;
-        if (!counts.TryGetValue(lcid, out var count)) return;
-        if (count <= 1)
-        {
-            counts.Remove(lcid);
-            if (counts.Count == 0)
-            {
-                modLanguageCounts.Remove(owner);
-            }
-        }
-        else
-        {
-            counts[lcid] = count - 1;
-        }
-    }
-
     private void BumpLocalizationRevision() => Interlocked.Increment(ref localizationRevision);
-
-    private static int GetFallbackLanguageRank(int lcid)
-    {
-        if (!LocalizationLanguages.TryGetCanonicalCode(lcid, out var code)) return int.MaxValue;
-        var order = LocalizationFallbackPolicy.DefaultOrder;
-        for (var i = 0; i < order.Length; i++)
-        {
-            if (string.Equals(order[i], code, StringComparison.OrdinalIgnoreCase)) return i;
-        }
-
-        return int.MaxValue;
-    }
 
     private static void ValidateLocalizationEntry(LocalizationEntry entry)
     {

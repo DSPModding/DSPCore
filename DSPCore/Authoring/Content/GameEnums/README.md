@@ -6,7 +6,7 @@
 
 ```csharp
 var casting = mod.RegisterRecipeType("casting");
-mod.Data(data =>
+mod.CreateProtos(data =>
 {
     data.CloneBuilding("press", Vanilla.Item.制造台MkIII)
         .AssemblerRecipeType(ERecipeType.Assemble, ERecipeType.Smelt, casting)
@@ -22,7 +22,7 @@ mod.Data(data =>
 
 ## 查询与跨模组协作
 
-同一模组重复登记同一短键会得到相同类别。不同模组可用相同短键。依赖模组已登记类别后，调用 `mod.GetRecipeType("other.mod:casting")` 取得类别，未知键会抛出异常。读取加载后的结果请在 `DataPostLoad` 或更晚执行。
+同一模组重复登记同一短键会得到相同类别。不同模组可用相同短键。依赖模组已登记类别后，调用 `mod.GetRecipeType("other.mod:casting")` 取得类别，未知键会抛出异常。读取加载后的结果请在 `OnProtosLoaded` 或更晚执行。
 
 | 任务 | 调用 |
 | --- | --- |

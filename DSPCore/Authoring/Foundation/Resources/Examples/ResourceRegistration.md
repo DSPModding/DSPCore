@@ -1,7 +1,7 @@
-# 共享资源程序集 / Shared resource assembly
+# 同路径的两个图标 / Two icons with the same path
 
-在插件 Awake 中调用 `ResourceRegistrationExample.Register(DspCore.Bind(this))`。把 Example.Resource.dll 放到插件旁，清单包含 Example.Icons.machine.png 和 Example.Locale.zh-CN.json。挂载后的图标路径是 `Assets/example/icons/machine`。若资源嵌在插件本身，省略 UseResourceAssembly。选择程序集后再创建音频包。
+在 Awake 调用 `RegisterItems()`。插件旁放置 A.dll 和 B.bundle。前者嵌入 A.icons.chip.png，后者包含 assets/icons/chip.png。两个物品各用自己的图标。格位仅供演示，发布前请换成空位。
 
-Call `ResourceRegistrationExample.Register(DspCore.Bind(this))` in Awake. Place Example.Resource.dll next to the plugin. Include Example.Icons.machine.png and Example.Locale.zh-CN.json in its manifest. The icon resolves at `Assets/example/icons/machine`. Omit UseResourceAssembly for resources in the plugin itself. Create audio banks after choosing the assembly.
+Call `RegisterItems()` in Awake. Place A.dll and B.bundle beside the plugin. Embed A.icons.chip.png in the DLL and put assets/icons/chip.png in the bundle. Each item uses its own icon. Choose free grid slots before shipping.
 
 [ResourceRegistrationExample.cs](ResourceRegistrationExample.cs)

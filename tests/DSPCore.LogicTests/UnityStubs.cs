@@ -108,7 +108,8 @@ public sealed class Material : Object
 
 public sealed class GameObject : Object
 {
-    public static GameObject? Find(string path) => null;
+    internal static System.Func<string, GameObject?>? FindHandler;
+    public static GameObject? Find(string path) => FindHandler?.Invoke(path);
     private Object? component;
     private readonly List<object> extraComponents = new();
 
@@ -447,9 +448,15 @@ public class Object
     }
 }
 
+public sealed class TextAsset : Object
+{
+    public byte[] bytes = [];
+}
+
 public sealed class AssetBundle
 {
-    public static AssetBundle? LoadFromStream(System.IO.Stream stream) => throw new System.NotSupportedException();
+    internal static System.Func<System.IO.Stream, AssetBundle?>? StreamLoader;
+    public static AssetBundle? LoadFromStream(System.IO.Stream stream) => StreamLoader?.Invoke(stream);
     public string name => Path;
     public static readonly Dictionary<string, Dictionary<string, Object>> TestAssets = new(System.StringComparer.Ordinal);
 
@@ -470,8 +477,10 @@ public sealed class AssetBundle
         return new AssetBundle { Path = path };
     }
 
+    internal int AssetNameReads { get; private set; }
     public string[] GetAllAssetNames()
     {
+        AssetNameReads++;
         if (TestAssets.TryGetValue(System.IO.Path.GetFullPath(Path), out var assets))
         {
             var names = new string[assets.Count];

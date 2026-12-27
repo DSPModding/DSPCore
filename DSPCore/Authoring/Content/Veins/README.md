@@ -4,7 +4,7 @@ DSPCore 根据模组和本地键分配矿脉编号，扩容 `LDB.veins` 和星�
 
 ## 声明与分布
 
-在 `Awake` 或数据阶段取得产物编号后登记，最晚在 `DataFinalFixes` 结束前完成。示例中的 `oreItemId` 是铝矿物品编号，见[完整示例](Examples/AluminumVein.md)。
+在 `Awake` 或数据阶段取得产物编号后登记，最晚在 `FinalizeProtos` 结束前完成。示例中的 `oreItemId` 是铝矿物品编号，见[完整示例](Examples/AluminumVein.md)。
 
 ```csharp
 var mod = DspCore.Bind(this);

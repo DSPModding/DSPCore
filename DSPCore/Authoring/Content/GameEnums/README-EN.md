@@ -6,7 +6,7 @@ Register a local key once after binding. Pass the returned `RecipeType` to both 
 
 ```csharp
 var casting = mod.RegisterRecipeType("casting");
-mod.Data(data =>
+mod.CreateProtos(data =>
 {
     data.CloneBuilding("press", 2305)
         .AssemblerRecipeType(ERecipeType.Assemble, ERecipeType.Smelt, casting)
@@ -22,7 +22,7 @@ Each recipe belongs to one category. Native `ERecipeType` values convert directl
 
 ## Queries and cooperation between mods
 
-Repeated registrations of a local key return the same category. Different mods may reuse the same local key. Once a dependency has registered its category, call `mod.GetRecipeType("other.mod:casting")` to retrieve it. An unknown key throws. Use `DataPostLoad` or later to inspect final projections.
+Repeated registrations of a local key return the same category. Different mods may reuse the same local key. Once a dependency has registered its category, call `mod.GetRecipeType("other.mod:casting")` to retrieve it. An unknown key throws. Use `OnProtosLoaded` or later to inspect final projections.
 
 | Task | Call |
 | --- | --- |

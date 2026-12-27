@@ -13,11 +13,14 @@ public static class IconSetRegistrationExample
 
     public static void Register(ModContext mod)
     {
-        mod.Resources.MountIconDirectory("icons", "Assets/example/icons/");
-        mod.DataUpdates(data =>
+        // 在 Awake 调用 Register，先打开插件旁的资源 DLL。
+        var source = mod.Resources.FromAssembly("Example.Icons.dll");
+
+        // 等到 ModifyProtos 再取原版铁矿，赶在图集生成前换图。
+        mod.ModifyProtos(data =>
         {
             var item = data.GetItem(1001);
-            if (item != null) item.IconPath = "Assets/example/icons/iron";
+            item.IconPath = source.Path("icons/iron");
         });
     }
 }

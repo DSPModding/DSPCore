@@ -10,7 +10,7 @@ internal static partial class Program
         var iron = new ItemProto { ID = 1101, Name = "Iron", GridIndex = 1101, prefabDesc = PrefabDesc.none };
         LDB.items.dataArray = [iron, new ItemProto { ID = 6001 }, new ItemProto { ID = 6002 }];
         var mod = DspCore.Bind("precision", ModKind.Standard);
-        mod.Data(data =>
+        mod.CreateProtos(data =>
         {
             var plate = data.CreateItem("plate", EItemType.Material, 100, "plate.png", "plate", 1801);
             var core = data.CreateItem("core", EItemType.Material, 100, "core.png", "core", 1802);
@@ -60,7 +60,7 @@ internal static partial class Program
 
     private static void InvalidContent()
     {
-        var data = DspCore.Bind("bad", ModKind.Standard).GetData();
+        var data = DspCore.Bind("bad", ModKind.Standard).TestPhase();
         foreach (string tag in new[] { "", "1234567", "a-b", "é", "铜", "x;" })
         {
             Reject<ArgumentException>(() => data.CreateItem("chip", EItemType.Material, 100, "chip.png", tag, 1801));

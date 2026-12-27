@@ -36,7 +36,7 @@ int total = Matrices.Count; // 原版 6，注册 2 个为 8，注册 3 个为 9
 ## 研究站科研倍率
 
 ```csharp
-mod.Data(data => data.CloneBuilding("fast-lab", 2901).ResearchSpeedMultiplier(1.5f));
+mod.CreateProtos(data => data.CloneBuilding("fast-lab", 2901).ResearchSpeedMultiplier(1.5f));
 ```
 
 在数据阶段创建物品或克隆建筑时声明倍率。DSPCore 在数据阶段结束后按最终入库的物品建立索引，使用相同模型的其他物品互不影响。无需注册自定义矩阵。研究站先将科研速度乘以倍率，再受库存限制，生产速度保持原值。倍率须为有限正数。相同物品重复声明相同值有效，冲突值抛出异常。换算后超过 100000 时沿用原速。仅当物品没有指定倍率时，才使用 `mod.SetResearchSpeedMultiplier(modelIndex, multiplier)` 设置的模型倍率。

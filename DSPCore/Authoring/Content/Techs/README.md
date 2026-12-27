@@ -9,10 +9,10 @@
 
 ## 功能：对象链式注册
 
-准备好新科技的名称键、图标、位置和研究消耗，在 `mod.Data` 登记。稳定键与文本图标标签分开填写，标签限 1–6 位 ASCII 字母或数字，匹配时忽略大小写。示例奖励一个铁块（1101）。每个物品编号都要配一个数量。
+准备好新科技的名称键、图标、位置和研究消耗，在 `mod.CreateProtos` 登记。稳定键与文本图标标签分开填写，标签限 1–6 位 ASCII 字母或数字，匹配时忽略大小写。示例奖励一个铁块（1101）。每个物品编号都要配一个数量。
 
 ```csharp
-mod.Data(data =>
+mod.CreateProtos(data =>
 {
     techProto.PreTechs = new[] { 1001 };
     data.RegisterTech("example.tech", techProto
@@ -32,7 +32,7 @@ mod.Data(data =>
 
 科技数据库尚未建立或暂时为空时设置页面不会抛异常，页码先按对象记录，数据库就绪并重建后再投射到编号表。
 
-`DataUpdates` 或 `DataFinalFixes` 可以直接修改已有科技的 `PreTechs`。数据阶段结束后，DSPCore 按最终前置关系刷新父子节点的连线，移除过期连线，并沿显式和隐式前置重新计算累计解锁消耗。隐式前置不画线。刷新已有节点的依赖时会保留自定义图标。
+`ModifyProtos` 或 `FinalizeProtos` 可以直接修改已有科技的 `PreTechs`。数据阶段结束后，DSPCore 按最终前置关系刷新父子节点的连线，移除过期连线，并沿显式和隐式前置重新计算累计解锁消耗。隐式前置不画线。刷新已有节点的依赖时会保留自定义图标。
 
 ## 动态显隐
 
@@ -63,7 +63,7 @@ mod.Data(data =>
 
 - 不自动创建 `TechProto`，科技字段仍由作者准备。
 - 不负责物品、配方、教程或 UI 页面；对应能力分别在 Items、Recipes、Tutorials 和 UI。
-- 不负责调整其他模组已注册科技；跨模组查询和修改放在 DataUpdates / DataFinalFixes 的 `ProtoPhaseContext`。
+- 不负责调整其他模组已注册科技；跨模组查询和修改放在 ModifyProtos / FinalizeProtos 的 `ProtoPhaseContext`。
 
 ## 示例
 

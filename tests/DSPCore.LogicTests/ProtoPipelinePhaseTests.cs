@@ -64,7 +64,7 @@ internal static partial class Program
         ItemProtoBuilder? builder = null;
         ProtoPhaseContext? previous = null;
         var log = new List<string>();
-        owner.Data(data =>
+        owner.CreateProtos(data =>
         {
             builder = data.CreateHiddenItem("hidden", EItemType.Material, 20);
             data.RegisterItem("plate", product);
@@ -73,12 +73,12 @@ internal static partial class Program
             ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
             log.Add("declared");
         });
-        owner.Data(_ =>
+        owner.CreateProtos(_ =>
         {
             Reject<InvalidOperationException>(() => builder!.StackSize(99));
             previous!.RegisterItem("escaped", rejected);
         });
-        reader.DataUpdates(data =>
+        reader.ModifyProtos(data =>
         {
             if (data.CanMutate && vanilla.PreloadCalls > 0 && product.PreloadCalls > 0 &&
                 RecipeProto.recipeExecuteData.ContainsKey(recipe.ID) && ReferenceEquals(recipe, data.GetRecipe("phase.producer:press")))
@@ -86,17 +86,17 @@ internal static partial class Program
             recipe.TimeSpend = 120;
             previous = data;
         });
-        owner.DataFinalFixes(data =>
+        owner.FinalizeProtos(data =>
         {
             if (data.CanMutate && !previous!.CanMutate && recipe.TimeSpend == 120) log.Add("fixed");
             data.RegisterItem("late", rejected);
         });
-        reader.DataPostLoad(data =>
+        reader.OnProtosLoaded(data =>
         {
             if (!data.CanMutate && product.PreloadCalls >= 2 && RecipeProto.InitRecipeItemsCalls >= 2) log.Add("read");
             data.RegisterItem("closed", rejected);
         });
-        owner.DataPostLoad(_ => log.Add("finished"));
+        owner.OnProtosLoaded(_ => log.Add("finished"));
         foreach (var phase in new[] { CoreDataPhase.Data, CoreDataPhase.DataUpdates, CoreDataPhase.DataFinalFixes, CoreDataPhase.PostLoad })
             ProtoRegistrationRuntime.ApplyPhase(phase);
         SequenceEqual(new[] { "declared", "initialized", "fixed", "read", "finished" }, log, "only live callbacks may write, in dependency order");
@@ -132,7 +132,7 @@ internal static partial class Program
         var item = new ItemProto();
         var signal = new SignalProto();
         LDB.recipes.dataArray = [new RecipeProto { ID = 9601, Type = ERecipeType.Assemble, TimeSpend = 60 }];
-        mod.Data(data =>
+        mod.CreateProtos(data =>
         {
             data.RegisterItem(new ProtoStableId("material", 901), item);
             data.RegisterSignal(new ProtoStableId("alert", 901), signal);

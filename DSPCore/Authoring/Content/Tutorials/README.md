@@ -4,10 +4,10 @@ Tutorials 是指引或教程原型注册入口。它只表达“注册 TutorialP
 
 ## 登记指引
 
-用 `data.RegisterTutorial("machine-guide", tutorialProto)` 分配稳定编号，用 `data.RegisterTutorial(tutorialProto)` 保留原编号。两者都返回原对象。在 `Data` 中先声明引用的内容，再登记指引。
+用 `data.RegisterTutorial("machine-guide", tutorialProto)` 分配稳定编号，用 `data.RegisterTutorial(tutorialProto)` 保留原编号。两者都返回原对象。在 `CreateProtos` 中先声明引用的内容，再登记指引。
 
 ```csharp
-mod.Data(data => data.RegisterTutorial("machine-guide", tutorialProto));
+mod.CreateProtos(data => data.RegisterTutorial("machine-guide", tutorialProto));
 ```
 
 指引内容、触发条件、前后链路和本地化键由作者准备。新指引也可用 `data.CreateTutorial(stableId, layoutFileName, determinatorName, ...)` 直接创建并登记。`stableId` 可传本地键或带优先编号和旧键的 `ProtoStableId`。

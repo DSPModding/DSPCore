@@ -66,7 +66,7 @@ internal static partial class Program
         var original = new TechProto { ID = 1001, UnlockRecipes = [99] };
         LDB.techs.dataArray = [original];
         var mod = DspCore.Bind("workshop", ModKind.Standard);
-        mod.Data(data =>
+        mod.CreateProtos(data =>
         {
             Reject<InvalidOperationException>(() => data.CloneBuilding("not-a-building", 1101));
             False(data.TryGetItem("not-a-building", out _), "invalid building leaves no item");

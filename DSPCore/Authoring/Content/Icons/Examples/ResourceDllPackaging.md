@@ -16,14 +16,14 @@ Embed PNG files in a class library without a plugin entry point. Ship it alongsi
 </Project>
 ```
 
-在插件 Awake 中选择程序集并挂载。 / Select and mount the assembly in the plugin's Awake.
+在 Awake 打开资源 DLL。 / Open the DLL in Awake.
 
 ```csharp
-var mod = DspCore.Bind(this).UseResourceAssembly("MyMod.Icons.dll");
-mod.Resources.MountResourceAssembly("MyMod.Icons", "Assets/mymod/icons/");
-var sprite = UnityEngine.Resources.Load<UnityEngine.Sprite>("Assets/mymod/icons/super-coil");
+var mod = DspCore.Bind(this);
+var source = mod.Resources.FromAssembly("MyMod.Icons.dll");
+var sprite = source.Load<UnityEngine.Sprite>("icons/super-coil");
 ```
 
-将 `icons/super-coil.png` 编译为 `MyMod.Icons.super-coil.png`，放置 DLL 时选择资源根或插件目录。检查清单名的大小写，虚拟路径省去 `.png`。另一种写法是向 `UseResourceAssembly` 传入已加载的 `Assembly`。
+将 DLL 放在插件旁。`icons/super-coil.png` 的清单名为 `MyMod.Icons.super-coil.png`。
 
-The example embeds `icons/super-coil.png` as `MyMod.Icons.super-coil.png`. Place the DLL in the resource root or plugin directory. Match the manifest prefix's case and omit `.png` from the virtual path. `UseResourceAssembly` also accepts a loaded `Assembly`.
+Place the DLL next to the plugin. The manifest name for `icons/super-coil.png` is `MyMod.Icons.super-coil.png`.

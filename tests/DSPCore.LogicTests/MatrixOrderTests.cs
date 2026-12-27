@@ -77,14 +77,14 @@ internal static partial class Program
             TechProto? secondTech = null;
 
             // Mod A 在 Data 阶段登记科技时，Mod B 的矩阵尚未登记。
-            DspCore.Bind("mod.alpha", ModKind.Standard).Data(data =>
+            DspCore.Bind("mod.alpha", ModKind.Standard).CreateProtos(data =>
             {
                 data.RegisterItem(new ItemProto { ID = 8801, Name = "matrix-one" });
                 firstTech = data.CreateTech(new ProtoStableId("first", 9300)).Matrix(8801, 3600).Proto;
             });
             // 第二个模组在自己的 Data 回调中先声明科技，再登记矩阵。
             var beta = DspCore.Bind("mod.beta", ModKind.Standard);
-            beta.Data(data =>
+            beta.CreateProtos(data =>
             {
                 secondTech = data.CreateTech(new ProtoStableId("second", 9301)).Matrix(8802, 3600).Proto;
                 beta.RegisterMatrix(8801, new UnityEngine.Color32(0x11, 0x22, 0x33, 0xFF)).SetMetadataEquivalent(6001, 2);

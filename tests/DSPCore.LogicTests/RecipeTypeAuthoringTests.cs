@@ -38,7 +38,7 @@ internal static partial class Program
         LDB.recipes.dataArray = [ProductionRecipe(91, ERecipeType.Assemble), ProductionRecipe(92, ERecipeType.Smelt), dedicated];
         var tech = new TechProto { ID = 101, UnlockRecipes = [91] };
         LDB.techs.dataArray = [tech];
-        left.Data(data =>
+        left.CreateProtos(data =>
         {
             foreach (var value in new[] { double.NaN, double.PositiveInfinity, 0, -1, 21475 / 60d })
                 Reject<ArgumentOutOfRangeException>(() => data.CreateRecipe("left", cast, value, [new(1101)], [new(1102)]));
@@ -52,7 +52,7 @@ internal static partial class Program
             data.CreateRecipe("left", cast, 0.125, [new(1101)], [new(1102)]);
             data.CreateRecipe("invalid", cast, 1, [new(1101), new("missing")], [new(1102)]).UnlockByTech(101);
         });
-        right.Data(data => data.CreateRecipe("right", roll, 21474 / 60d, [new(1101)], [new(1102)]).Productive(false).Handcraft(false));
+        right.CreateProtos(data => data.CreateRecipe("right", roll, 21474 / 60d, [new(1101)], [new(1102)]).Productive(false).Handcraft(false));
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataFinalFixes);

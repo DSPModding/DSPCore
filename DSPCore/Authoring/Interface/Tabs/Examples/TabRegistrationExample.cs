@@ -20,7 +20,7 @@ public static class TabRegistrationExample
 {
     public static void Register(ModContext mod, ItemProto itemProto, RecipeProto recipeProto)
     {
-        mod.Data(data =>
+        mod.CreateProtos(data =>
         {
             var machinesTab = mod.RegisterTab(
                 id: "example-machines",

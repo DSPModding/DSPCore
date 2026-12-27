@@ -57,7 +57,7 @@ internal static class VirtualIconLoader
     }
 
     internal static VirtualIconLoadResult LoadBundle(AssetBundle bundle, string? assetNamePrefix, string virtualPrefix,
-        Dictionary<string, MountedBundleRuntime.Asset> assets, Material[]? materials)
+        Dictionary<string, MountedBundleRuntime.Asset> assets, Material[]? materials, Action<string>? indexName = null)
     {
         var icons = new Dictionary<string, Sprite>(StringComparer.OrdinalIgnoreCase);
         var created = new List<Sprite>();
@@ -67,7 +67,9 @@ internal static class VirtualIconLoader
             foreach (var name in bundle.GetAllAssetNames())
             {
                 if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || name.Length == prefix.Length) continue;
+                indexName?.Invoke(name);
                 var path = virtualPrefix + (Path.ChangeExtension(name.Substring(prefix.Length), null) ?? string.Empty);
+                CheckPrivatePath(path, virtualPrefix);
                 if (!assets.TryGetValue(path, out var asset)) assets[path] = asset = new MountedBundleRuntime.Asset(bundle, materials);
                 asset.Names.Add(name);
                 var sprite = bundle.LoadAsset<Sprite>(name);
@@ -103,8 +105,16 @@ internal static class VirtualIconLoader
         return textures;
     }
 
+    private static void CheckPrivatePath(string path, string prefix)
+    {
+        if (path.StartsWith(ResourceSource.Reserved, StringComparison.OrdinalIgnoreCase) &&
+            !prefix.StartsWith(ResourceSource.Reserved, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException($"Reserved resource path '{path}'.");
+    }
+
     private static void EnsureUniquePath(Dictionary<string, Sprite> icons, string path, string prefix)
     {
+        CheckPrivatePath(path, prefix);
         if (path.Length == prefix.Length || path.IndexOf('\\') >= 0 || icons.ContainsKey(path))
         {
             throw new InvalidDataException($"Invalid or duplicate virtual icon path '{path}'.");

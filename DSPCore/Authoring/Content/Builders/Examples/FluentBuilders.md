@@ -10,9 +10,9 @@
 - `data.CloneBuilding("quantum-assembler", 2305).Name("quantum.assembler")`：自动克隆原版制造台 Mk.III（2305）及其模型与预制体。
 - `.Input("com.other.mod:super-alloy", 2)`：跨模组按字符串稳定键引用原料。
 
-在 `assets/icons/` 下放置 `tab.png`、`chip.png`、`assembler.png` 和 `tech.png`。配方耗时两秒，量子制造台和配方共用 `mod.RegisterRecipeType("quantum-forging")` 返回的类别，配方关闭手搓。
+把 `Example.Icons.dll` 与插件放在同一目录。将 `tab.png`、`chip.png`、`assembler.png` 和 `tech.png` 嵌入该 DLL 的 `icons/` 下。`Awake` 中登记分页和 `CreateProtos` 中创建原型共用同一个来源。配方耗时两秒，量子制造台和配方共用 `mod.RegisterRecipeType("quantum-forging")` 返回的类别，配方关闭手搓。
 
-Place `tab.png`, `chip.png`, `assembler.png` and `tech.png` under `assets/icons/`. Pass the category from `mod.RegisterRecipeType("quantum-forging")` to the quantum assembler and its two-second recipe. The recipe disables handcrafting.
+Ship `Example.Icons.dll` beside the plugin with `tab.png`, `chip.png`, `assembler.png` and `tech.png` embedded under `icons/`. The tab in `Awake` and the protos in `CreateProtos` share that source. Pass the category from `mod.RegisterRecipeType("quantum-forging")` to the quantum assembler and its two-second recipe. The recipe disables handcrafting.
 
 ## 科技与升级 / Technology and upgrades
 
@@ -23,4 +23,4 @@ Quantum Engineering appears on the technology page after tech 1303 and costs 20 
 ## 常见误用 / Common Mistakes
 
 - 对建筑模型使用 `CreateBuilding` 或 `CloneBuilding`，再调用 `ConfigurePrefab` 或 `ConfigureModel`。普通 `CloneItem` 只复制物品字段。
-- 在 `DataUpdates` 中修改其他模组的数据时，可通过 `options => options.After("com.other.mod")` 声明显式先后顺序。
+- 在 `ModifyProtos` 中修改其他模组的数据时，可通过 `mod.ModifyProtos(ModifyRecipes).After("com.other.mod")` 声明显式先后顺序。

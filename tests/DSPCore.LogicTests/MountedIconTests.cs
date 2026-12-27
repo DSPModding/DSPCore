@@ -14,7 +14,7 @@ internal static class MountedIconTests
         const string owner = "mod.icons";
         const string fixture = "DSPCore.IconFixture";
         const string assemblyPrefix = "Assets/test/assembly/";
-        const string resourcePrefix = "Fixture.Icons.";
+        const string resourcePrefix = "Example.Icons.icons.";
         var fixturePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", fixture + ".dll");
         var root = Path.Combine(AppContext.BaseDirectory, "mount-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -55,16 +55,14 @@ internal static class MountedIconTests
             var other = DspCore.Bind("mod.separate", ModKind.Standard, root);
             var resources = mod.Resources;
             Equal(mod.Assembly, mod.ResourceAssembly);
-            Equal(mod, mod.UseResourceAssembly(Path.Combine("Fixtures", fixture + ".dll")));
-            Equal(assembly, mod.ResourceAssembly);
+            var companion = resources.FromAssembly(Path.Combine("Fixtures", fixture + ".dll"));
+            Equal(mod.Assembly, mod.ResourceAssembly);
             Equal(typeof(MountedIconTests).Assembly, mod.Assembly);
             Equal(other.Assembly, other.ResourceAssembly);
-            Throws<FileNotFoundException>(() => mod.UseResourceAssembly("missing.dll"));
-            Equal("Assets/companion/sample", resources.MountResourceAssembly("Fixture.Icons", "Assets/companion/").Single());
-            Equal("Assets/peer/sample", other.UseResourceAssembly(assembly).Resources
-                .MountResourceAssembly(resourcePrefix, "Assets/peer/").Single());
-            other.UseResourceAssembly(other.Assembly);
-            Equal(assembly, mod.ResourceAssembly);
+            Throws<FileNotFoundException>(() => resources.FromAssembly("missing.dll"));
+            Equal("Assets/companion/sample", companion.Mount("Example.Icons.icons", "Assets/companion/").Single());
+            Equal("Assets/peer/sample", other.Resources.FromAssembly(assembly).Mount(resourcePrefix, "Assets/peer/").Single());
+            Equal(mod.Assembly, mod.ResourceAssembly);
             Throws<InvalidDataException>(() => other.Resources.MountResourceAssembly(resourcePrefix, "Assets/peer/"));
             Equal(true, VirtualIcons.TryGet("Assets/peer/sample", out _));
 

@@ -1,4 +1,4 @@
-﻿# Builds or verifies docs/review/review-data.js from compiled DSPCore.dll, DSPCore.xml, real examples, hooks and tests.
+﻿# Builds or verifies docs/review/index.html from compiled DSPCore.dll, DSPCore.xml, real examples, hooks and tests.
 param(
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Release',
     [switch]$Update
@@ -12,7 +12,6 @@ $binDir = Join-Path $root "DSPCore/bin/$Configuration"
 $dllPath = Join-Path $binDir 'DSPCore.dll'
 $xmlPath = Join-Path $binDir 'DSPCore.xml'
 $modulesPath = Join-Path $root 'docs/review/modules.json'
-$reviewItemsPath = Join-Path $root 'docs/review/review-items.json'
 $indexHtmlPath = Join-Path $root 'docs/review/index.html'
 
 function Read-Utf8($path) {
@@ -261,15 +260,6 @@ try {
         throw "modules.json transpiler sum ($coveredTranspilerTotal) != compiled DSPCore.dll total ($transpilerTotal)"
     }
 
-    $reviewItems = @()
-    if (Test-Path -LiteralPath $reviewItemsPath -PathType Leaf) {
-        $rawItems = (Read-Utf8 $reviewItemsPath).Trim()
-        if ($rawItems.Length -gt 0 -and $rawItems -ne '[]') {
-            $parsedItems = ConvertFrom-Json $rawItems
-            if ($null -ne $parsedItems) { $reviewItems = @($parsedItems) }
-        }
-    }
-
     $payload = [ordered]@{
         stats = [ordered]@{
             publicTopTypes   = $publicTopTypes
@@ -285,7 +275,6 @@ try {
         lifecycleStages = (As-List $config.lifecycleStages)
         decisions       = (As-List $config.decisions)
         inGameBacklog   = (As-List $config.inGameBacklog)
-        reviewItems     = (As-List $reviewItems)
         modules         = (As-List $builtModules)
     }
 

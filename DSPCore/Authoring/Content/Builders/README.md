@@ -12,7 +12,7 @@
 
 ## 图标、耗时与建造栏
 
-在 `Awake` 中用 `mod.Resources.MountIconDirectory("icons", "Assets/Example/")` 挂载图标。三个构建器都用 `.Icon("Assets/Example/chip")`。修改已存在的原型时，在数据阶段直接写入 `IconPath`。
+在 `Awake` 中用 `mod.Resources.FromDirectory(".").Mount("icons", "Assets/Example/")` 挂载图标。三个构建器都用 `.Icon("Assets/Example/chip")`。修改已存在的原型时，在数据阶段直接写入 `IconPath`。
 
 `TimeSeconds(0.125)` 按每秒 60 帧换算为 8 帧。半帧向上取整，最少一帧。非正、非有限或换算后超过 21474 帧的输入（原版额外周期进度按帧数乘以 100000）会抛出异常并保留旧值。`ShowAsExplicit(false)` 关闭新配方默认开启的 Explicit 标志。手搓和增产分别由 `Handcraft` 和 `Productive` 控制。参见[配方类型与建筑键](../GameEnums/README.md)。
 
@@ -22,12 +22,12 @@
 
 - **彻底告别硬编码整数 ID 冲突**：每个物品、配方、科技以模组内字符串键声明（跨模组引用格式为 `"modGuid:key"`），DSPCore 自动分配严格低于原版 `12000` 数组上限的安全运行时 ID，并在存档中持久化记录。
 - **一键克隆新建筑 + 独立模型与预制体**：`data.CloneBuilding(...)` 自动克隆源 `ItemProto`、分配空闲 `ModelIndex`、深拷贝 `ModelProto` 与 `PrefabDesc` 数组，并直接在链式调用中提供 `.ConfigurePrefab(...)` 与 `.ConfigureModel(...)`。
-- **支持前向/跨模组字符串引用**：`CreateRecipe` 的 `.Input("com.other.mod:item-key", 2)`、`.Output(...)`、`.UnlockByTech(...)` 以及 `CreateTech` 的 `.PreTech(...)`、`.UnlockRecipe(...)` 和研究消耗中的 `new ItemAmount("com.other.mod:matrix", 10)` 均可在 `Data` 结束时自动解析为最终运行时整数 ID，无需担心注册先后顺序。
+- **支持前向/跨模组字符串引用**：`CreateRecipe` 的 `.Input("com.other.mod:item-key", 2)`、`.Output(...)`、`.UnlockByTech(...)` 以及 `CreateTech` 的 `.PreTech(...)`、`.UnlockRecipe(...)` 和研究消耗中的 `new ItemAmount("com.other.mod:matrix", 10)` 均可在 `CreateProtos` 结束时自动解析为最终运行时整数 ID，无需担心注册先后顺序。
 - **自动填充安全默认值并执行原版 `Preload`**：自动初始化空数组/字符串、`TechProto.Published = true`，并在缓存重建期自动调用原版 `Preload` / `Preload2`。
 
 ## 公开 API
 
-在 `mod.Data(data => ...)` 内声明新内容。
+在 `mod.CreateProtos(data => ...)` 内声明新内容。
 
 - `data.CreateItem("chip", EItemType.Component, 100, "Assets/quantum/chip", "chip", TabSlot.Vanilla(1).GridIndex(8, 1)).Name("chip.name")`
 - `data.CreateBuilding("mill", prefabPath, 50, "Assets/quantum/mill", "mill", TabSlot.Vanilla(2).GridIndex(8, 1)).Configure(item => item.DescFields = new[] { 1, 40 })`
@@ -74,4 +74,4 @@
 - [FluentBuilders.md](Examples/FluentBuilders.md)
 - [FluentBuildersExample.cs](Examples/FluentBuildersExample.cs)
 
-框架在 `Data` 结束时统一解析前向引用。任一原料或产物缺失时，整条配方不登记。科技缺研究材料、前置或解锁目标时，框架拒绝该科技及依赖它的声明。复用建筑用 `data.CloneBuilding`，自带预制体用 `data.CreateBuilding`。
+框架在 `CreateProtos` 结束时统一解析前向引用。任一原料或产物缺失时，整条配方不登记。科技缺研究材料、前置或解锁目标时，框架拒绝该科技及依赖它的声明。复用建筑用 `data.CloneBuilding`，自带预制体用 `data.CreateBuilding`。

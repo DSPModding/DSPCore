@@ -55,7 +55,7 @@ public sealed class SmokePlugin : BaseUnityPlugin
         RegisterLocalization(mod);
         RegisterOptions(mod);
         RegisterBuildBarSmoke();
-        mod.DataFinalFixes(_ => protosFinalized = true);
+        mod.FinalizeProtos(_ => protosFinalized = true);
         if (contentProjectionEnabled)
         {
             RegisterContentSmoke(mod);
@@ -77,36 +77,21 @@ public sealed class SmokePlugin : BaseUnityPlugin
 
     private static void RegisterLocalization(ModContext mod)
     {
-        mod.Localization.SetText("DSPCore.Smoke.Page", "zhCN", "DSPCore Smoke 验证");
-        mod.Localization.SetText("DSPCore.Smoke.Page", "enUS", "DSPCore Smoke Checks");
-        mod.Localization.SetText("DSPCore.Smoke.Enabled", "zhCN", "启用 Smoke 标记");
-        mod.Localization.SetText("DSPCore.Smoke.Enabled", "enUS", "Enable smoke marker");
-        mod.Localization.SetText("DSPCore.Smoke.Mode", "zhCN", "Smoke 模式");
-        mod.Localization.SetText("DSPCore.Smoke.Mode", "enUS", "Smoke mode");
-        mod.Localization.SetText("DSPCore.Smoke.Level", "zhCN", "Smoke 等级");
-        mod.Localization.SetText("DSPCore.Smoke.Level", "enUS", "Smoke level");
-        mod.Localization.SetText("DSPCore.Smoke.ContentProjection", "zhCN", "启用内容投射 Smoke");
-        mod.Localization.SetText("DSPCore.Smoke.ContentProjection", "enUS", "Enable content projection smoke");
-        mod.Localization.SetText("DSPCore.Smoke.AutoNebulaMode", "zhCN", "自动 Nebula Smoke 模式");
-        mod.Localization.SetText("DSPCore.Smoke.AutoNebulaMode", "enUS", "Auto Nebula smoke mode");
-        mod.Localization.SetText("DSPCore.Smoke.AutoNebulaAddress", "zhCN", "自动 Nebula 连接地址");
-        mod.Localization.SetText("DSPCore.Smoke.AutoNebulaAddress", "enUS", "Auto Nebula join address");
-        mod.Localization.SetText("DSPCore.Smoke.AutoNebulaDelay", "zhCN", "自动 Nebula 发送延迟");
-        mod.Localization.SetText("DSPCore.Smoke.AutoNebulaDelay", "enUS", "Auto Nebula send delay");
-        mod.Localization.SetText("DSPCore.Smoke.OpenGlobalSaves", "zhCN", "打开 DSPCore 全局数据");
-        mod.Localization.SetText("DSPCore.Smoke.OpenGlobalSaves", "enUS", "Open DSPCore global data");
-        mod.Localization.SetText("DSPCore.Smoke.OpenBuildBar", "zhCN", "打开 DSPCore 建造栏绑定");
-        mod.Localization.SetText("DSPCore.Smoke.OpenBuildBar", "enUS", "Open DSPCore build bar bindings");
-        mod.Localization.SetText("DSPCore.Smoke.OpenSettings", "zhCN", "打开 DSPCore Smoke 设置");
-        mod.Localization.SetText("DSPCore.Smoke.OpenSettings", "enUS", "Open DSPCore smoke settings");
-        mod.Localization.SetText("DSPCore.Smoke.ReportError", "zhCN", "生成 DSPCore Smoke 错误报告");
-        mod.Localization.SetText("DSPCore.Smoke.ReportError", "enUS", "Create DSPCore smoke error report");
-        mod.Localization.SetText("DSPCore.Smoke.SendPacket", "zhCN", "发送 DSPCore Smoke 联机包");
-        mod.Localization.SetText("DSPCore.Smoke.SendPacket", "enUS", "Send DSPCore smoke packet");
-        mod.Localization.SetText("DSPCore.Smoke.SendHostRelay", "zhCN", "发送 DSPCore Smoke 主机转发");
-        mod.Localization.SetText("DSPCore.Smoke.SendHostRelay", "enUS", "Send DSPCore smoke host relay");
-        mod.Localization.SetText("DSPCore.Smoke.RequestPlanetData", "zhCN", "请求 DSPCore Smoke 星球数据");
-        mod.Localization.SetText("DSPCore.Smoke.RequestPlanetData", "enUS", "Request DSPCore smoke planet data");
+        mod.Localization.Add("DSPCore.Smoke.Page", en: "DSPCore Smoke Checks", zh: "DSPCore Smoke 验证");
+        mod.Localization.Add("DSPCore.Smoke.Enabled", en: "Enable smoke marker", zh: "启用 Smoke 标记");
+        mod.Localization.Add("DSPCore.Smoke.Mode", en: "Smoke mode", zh: "Smoke 模式");
+        mod.Localization.Add("DSPCore.Smoke.Level", en: "Smoke level", zh: "Smoke 等级");
+        mod.Localization.Add("DSPCore.Smoke.ContentProjection", en: "Enable content projection smoke", zh: "启用内容投射 Smoke");
+        mod.Localization.Add("DSPCore.Smoke.AutoNebulaMode", en: "Auto Nebula smoke mode", zh: "自动 Nebula Smoke 模式");
+        mod.Localization.Add("DSPCore.Smoke.AutoNebulaAddress", en: "Auto Nebula join address", zh: "自动 Nebula 连接地址");
+        mod.Localization.Add("DSPCore.Smoke.AutoNebulaDelay", en: "Auto Nebula send delay", zh: "自动 Nebula 发送延迟");
+        mod.Localization.Add("DSPCore.Smoke.OpenGlobalSaves", en: "Open DSPCore global data", zh: "打开 DSPCore 全局数据");
+        mod.Localization.Add("DSPCore.Smoke.OpenBuildBar", en: "Open DSPCore build bar bindings", zh: "打开 DSPCore 建造栏绑定");
+        mod.Localization.Add("DSPCore.Smoke.OpenSettings", en: "Open DSPCore smoke settings", zh: "打开 DSPCore Smoke 设置");
+        mod.Localization.Add("DSPCore.Smoke.ReportError", en: "Create DSPCore smoke error report", zh: "生成 DSPCore Smoke 错误报告");
+        mod.Localization.Add("DSPCore.Smoke.SendPacket", en: "Send DSPCore smoke packet", zh: "发送 DSPCore Smoke 联机包");
+        mod.Localization.Add("DSPCore.Smoke.SendHostRelay", en: "Send DSPCore smoke host relay", zh: "发送 DSPCore Smoke 主机转发");
+        mod.Localization.Add("DSPCore.Smoke.RequestPlanetData", en: "Request DSPCore smoke planet data", zh: "请求 DSPCore Smoke 星球数据");
     }
 
     private static void RegisterOptions(ModContext mod)
@@ -170,14 +155,15 @@ public sealed class SmokePlugin : BaseUnityPlugin
                "left":0,"bottom":1,"right":0,"top":1,"pivotX":0,"pivotY":1}]}]}
             """);
         var iconPath = EnsureSmokeIconFile();
-        mod.Resources.MountIconDirectory(Path.GetDirectoryName(iconPath)!, "Assets/DSPCoreSmoke/");
-        mod.DataUpdates(data =>
+        var icons = new DirectoryInfo(Path.GetDirectoryName(iconPath)!);
+        mod.Resources.FromDirectory(icons.Parent!.FullName).Mount(icons.Name, "Assets/DSPCoreSmoke/");
+        mod.ModifyProtos(data =>
         {
             var iron = data.GetItem(IronIngotItemId) ?? throw new InvalidOperationException("Missing iron ingot");
             iron.IconPath = "Assets/DSPCoreSmoke/smoke-icon";
         });
         var category = mod.RegisterRecipeType(SmokeRecipeTypeId);
-        mod.Data(data =>
+        mod.CreateProtos(data =>
         {
             RecipeProto recipe = data.CreateRecipe(new ProtoStableId(SmokeRecipeStableKey, SmokeRecipePreferredId),
                     category, 1, [new(IronIngotItemId)], [new(CopperIngotItemId)])

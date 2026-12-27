@@ -17,8 +17,8 @@ internal static partial class Program
         Reject<NotSupportedException>(() => ((IList<string>)codes)[0] = "invalid");
         ParserTests();
         TableLoadTests();
-        FallbackAndFormatTests();
-        InvalidFallbackTests();
+        TranslationFormatTests();
+        SingleLanguageAndFormattingTests();
         DeduplicationTests();
         FileLoadTests();
         EmbeddedLoadTests();
@@ -65,17 +65,15 @@ internal static partial class Program
             ["tt.blank-zh"] = new() { ["enUS"] = "Fallback text", ["zhCN"] = "   " }
         };
 
-        var report = TranslationTableLoader.LoadTable(table, fallback: "enUS", requiredLanguages: new[] { "enUS", "zhCN", "frFR", "1049" },
+        var report = TranslationTableLoader.LoadTable(table, requiredLanguages: new[] { "enUS", "zhCN", "frFR", "1049" },
             ownerModGuid: "tt-mod-a");
         True(report.Succeeded, "table load succeeds without errors");
         False(report.AlreadyLoaded, "first table load is not deduplicated");
         Equal("table", report.Source, "default table source label");
-        Equal("enUS", report.FallbackLanguage, "fallback language reported");
         Equal("tt-mod-a", report.OwnerModGuid, "owner reported");
         Equal(3, report.EntryCount, "entry count");
         Equal(3, report.RegisteredEntryCount, "registered entry count");
         Equal(7, report.RegisteredTextCount, "only actually provided non-blank translations are registered");
-        Equal(0, report.FallbackTextCount, "no load-time fallback baking; runtime fallback chain resolves missing entries");
         Equal(0, report.SkippedEntryCount, "skipped entry count");
         Equal(0, report.ErrorCount, "error count");
         Equal(7, report.WarningCount, "missing translation warnings");
@@ -85,17 +83,15 @@ internal static partial class Program
         Equal("机器 {0}", ModResources.Translate("tt.machine", "zhCN"), "underscore language alias");
         Equal("Maschine {0}", ModResources.Translate("tt.machine", "deDE"), "numeric LCID alias");
         False(ModResources.TryTranslate("tt.machine", out _, "frFR"), "missing language is not baked at load time");
-        True(DspCore.Resources.TryTranslateWithFallback("tt.machine", Localization.LCID_FRFR, out var frFallback) && frFallback == "Machine {0}",
-            "missing language resolves through runtime fallback chain");
+        Equal("tt.machine", ModResources.Translate("tt.machine", "frFR"), "French miss returns the key");
         Equal("機械 {{0}} {0}", ModResources.Translate("tt.machine", "ja-JP"), "escaped braces text registered");
         Equal("Plain", ModResources.Translate("tt.plain", "en-US"), "hyphen language alias");
         Equal("普通", ModResources.Translate("tt.plain", "zhCN"), "compact language alias");
         False(ModResources.TryTranslate("tt.blank-zh", out _, "zhCN"), "blank entry is not baked at load time");
-        True(DspCore.Resources.TryTranslateWithFallback("tt.blank-zh", Localization.LCID_ZHCN, out var zhFallback) && zhFallback == "Fallback text",
-            "blank entry resolves through runtime fallback chain");
+        Equal("tt.blank-zh", ModResources.Translate("tt.blank-zh", "zhCN"), "blank Chinese translation returns key");
     }
 
-    private static void FallbackAndFormatTests()
+    private static void TranslationFormatTests()
     {
         var report = TranslationTableLoader.LoadTable(new Dictionary<string, Dictionary<string, string>>
         {
@@ -106,7 +102,7 @@ internal static partial class Program
             ["tt.alias"] = new() { ["enUS"] = "One", ["1033"] = "Two", ["zhCN"] = "中文" },
             [" "] = new() { ["enUS"] = "blank key" },
             ["tt.empty"] = new()
-        }, fallback: "enUS", ownerModGuid: "tt-mod-c");
+        }, ownerModGuid: "tt-mod-c");
 
         False(report.Succeeded, "entry level errors fail the report");
         Equal(7, report.EntryCount, "entry count");
@@ -136,7 +132,7 @@ internal static partial class Program
         var emptyKey = report.Issues.Single(issue => issue.Kind == TranslationIssueKind.EmptyKey);
         Equal(TranslationIssueSeverity.Error, emptyKey.Severity, "empty key severity");
 
-        var emptyEntry = report.Issues.Single(issue => issue.Kind == TranslationIssueKind.MissingFallback);
+        var emptyEntry = report.Issues.Single(issue => issue.Kind == TranslationIssueKind.NoUsableTranslation);
         Equal("tt.empty", emptyEntry.Key, "empty entry key");
         Equal(TranslationIssueSeverity.Error, emptyEntry.Severity, "empty entry severity");
         True(report.Issues.All(issue => issue.Kind != TranslationIssueKind.MalformedFormat || issue.Key != "tt.escaped"),
@@ -152,68 +148,38 @@ internal static partial class Program
         Contains(mismatch.ToString(), "PlaceholderMismatch", "issue text names the kind");
     }
 
-    private static void InvalidFallbackTests()
+    private static void SingleLanguageAndFormattingTests()
     {
-        var table = new Dictionary<string, Dictionary<string, string>> { ["tt.fb"] = new() { ["enUS"] = "Text" } };
-        var invalid = TranslationTableLoader.LoadTable(table, fallback: "xx", ownerModGuid: "tt-mod-d");
-        False(invalid.Succeeded, "invalid fallback fails");
-        True(invalid.Issues.Any(issue => issue.Kind == TranslationIssueKind.InvalidFallback && issue.Severity == TranslationIssueSeverity.Error),
-            "invalid fallback error issue");
-        Equal(0, invalid.RegisteredTextCount, "invalid fallback registers nothing");
-        False(ModResources.TryTranslate("tt.fb", out _, "enUS"), "invalid fallback never registers");
-
-        var valid = TranslationTableLoader.LoadTable(table, fallback: "enUS", ownerModGuid: "tt-mod-d");
-        False(valid.AlreadyLoaded, "failed load is not cached for deduplication");
-        True(valid.Succeeded, "same table loads with a valid fallback");
-        Equal(1, valid.RegisteredTextCount, "valid fallback registers the text");
-
-        var missingFallback = TranslationTableLoader.LoadTable(new Dictionary<string, Dictionary<string, string>>
+        var singleLanguage = TranslationTableLoader.LoadTable(new Dictionary<string, Dictionary<string, string>>
         {
             ["tt.only-zh"] = new() { ["zhCN"] = "仅中文" },
             ["tt.blank-fallback"] = new() { ["enUS"] = " ", ["zhCN"] = "中文" }
-        }, fallback: "enUS", requiredLanguages: new[] { "enUS", "zhCN" }, ownerModGuid: "tt-mod-b");
-        True(missingFallback.Succeeded, "missing fallback produces warnings rather than failing a valid non-English mod");
-        Equal(0, missingFallback.ErrorCount, "no errors when other languages exist");
-        Equal(2, missingFallback.WarningCount, "missing required language warnings recorded");
-        Equal(2, missingFallback.RegisteredEntryCount, "other languages still register");
-        Equal(2, missingFallback.RegisteredTextCount, "only present languages register");
-        True(missingFallback.Issues.All(issue => issue.Kind == TranslationIssueKind.MissingTranslation && issue.Language == "enUS"),
+        }, requiredLanguages: new[] { "enUS", "zhCN" }, ownerModGuid: "tt-mod-b");
+        True(singleLanguage.Succeeded, "missing required language produces warnings rather than failing a valid non-English mod");
+        Equal(0, singleLanguage.ErrorCount, "no errors when other languages exist");
+        Equal(2, singleLanguage.WarningCount, "missing required language warnings recorded");
+        Equal(2, singleLanguage.RegisteredEntryCount, "other languages still register");
+        Equal(2, singleLanguage.RegisteredTextCount, "only present languages register");
+        True(singleLanguage.Issues.All(issue => issue.Kind == TranslationIssueKind.MissingTranslation && issue.Language == "enUS"),
             "missing translation warnings name the missing language");
         False(ModResources.TryTranslate("tt.only-zh", out _, "enUS"), "no fallback text baked at load time");
         Equal("仅中文", ModResources.Translate("tt.only-zh", "zhCN"), "existing language kept");
         Equal("中文", ModResources.Translate("tt.blank-fallback", "zhCN"), "other language kept when fallback is blank");
 
-        // 日语单语模组：测试玩家自定义回退顺序（mod / 语言顺序 / key 提前截断）与参数化 Translate(args)。
         var jpOnly = TranslationTableLoader.LoadTable(new Dictionary<string, Dictionary<string, string>>
         {
             ["jp.drill.name"] = new() { ["ja-JA"] = "レーザードリル {0} ({1})" }
-        }, fallback: "ja-JA", ownerModGuid: "tt-mod-jp");
+        }, ownerModGuid: "tt-mod-jp");
         True(jpOnly.Succeeded, "Japanese-only mod loads cleanly with zero errors");
 
-        var originalOrder = LocalizationFallbackPolicy.GetActiveOrderString();
+        var originalLanguage = Localization.CurrentLanguageLCID;
         try
         {
-            // 默认顺序：mod 排前面，中文玩家能看到作者原生日语文本。
-            LocalizationFallbackPolicy.SetActiveOrder("mod,en-US,zh-CN,key");
-            True(DspCore.Resources.TryTranslateWithFallback("jp.drill.name", Localization.LCID_ZHCN, out var jpText) && jpText == "レーザードリル {0} ({1})",
-                "default mod-first order resolves Japanese-only mod text for Chinese player");
-
-            // key 排在语言之前：缺翻时立即停止回退，直接返回原始 key。
-            LocalizationFallbackPolicy.SetActiveOrder("key,mod,en-US,ja-JA");
-            False(DspCore.Resources.TryTranslateWithFallback("jp.drill.name", Localization.LCID_ZHCN, out _),
-                "key-first order stops fallback immediately when current language is missing");
-            Equal("jp.drill.name", LocalizationFallbackPolicy.ResolveForSlot("jp.drill.name", Localization.LCID_ZHCN,
-                new Dictionary<int, string> { [Localization.LCID_JAJA] = "レーザードリル" }, Localization.LCID_JAJA),
-                "slot resolution returns raw key when key stops the chain");
-
-            // 上移下移工具与参数化 Translate(arg0, arg1) 扩展方法。
-            var moved = LocalizationFallbackPolicy.Move("mod,en-US,zh-CN,key", 1, -1);
-            True(moved.StartsWith("en-US,mod,", StringComparison.Ordinal), "Move(-1) swaps item up");
-
-            LocalizationFallbackPolicy.SetActiveOrder("mod,en-US,zh-CN,key");
             Localization.CurrentLanguageLCID = Localization.LCID_ZHCN;
+            Equal("jp.drill.name", "jp.drill.name".Translate("MK2", 120), "missing formatted text returns the raw key");
+            Localization.CurrentLanguageLCID = Localization.LCID_JAJA;
             Equal("レーザードリル MK2 (120)", "jp.drill.name".Translate("MK2", 120), "parameterized Translate(arg0, arg1) formats translated template");
-
+            Localization.CurrentLanguageLCID = Localization.LCID_ZHCN;
             // 损坏格式串安全回退，不抛出 FormatException。
             DspCore.Resources.RegisterLocalization(new LocalizationEntry("tt.bad.fmt", "zh-CN", "损坏 {0", "tt-mod-jp"));
             Equal("损坏 {0", "tt.bad.fmt".Translate(42), "malformed format string falls back safely without throwing");
@@ -226,7 +192,7 @@ internal static partial class Program
                 File.WriteAllText(Path.Combine(langDir, "zh-CN.json"), "{ \"dir.hello\": \"你好 {0}\" }", Encoding.UTF8);
                 File.WriteAllText(Path.Combine(langDir, "en-US.json"), "{ \"dir.hello\": \"Hello {0}\" }", Encoding.UTF8);
                 File.WriteAllText(Path.Combine(langDir, "ja-JA.json"), "{ \"dir.hello\": \"こんにちは {0}\" }", Encoding.UTF8);
-                var dirReport = TranslationTableLoader.LoadDirectoryByLanguage(langDir, defaultLanguage: "zh-CN",
+                var dirReport = TranslationTableLoader.LoadDirectoryByLanguage(langDir,
                     requiredLanguages: ModLocalization.OfficialLanguages, ownerModGuid: "tt-mod-dir");
                 True(dirReport.Succeeded, "per-language flat JSON directory loads without errors");
                 Equal(1, dirReport.RegisteredEntryCount, "directory entry count");
@@ -241,7 +207,7 @@ internal static partial class Program
         }
         finally
         {
-            LocalizationFallbackPolicy.SetActiveOrder(originalOrder);
+            Localization.CurrentLanguageLCID = originalLanguage;
         }
     }
 
@@ -305,7 +271,6 @@ internal static partial class Program
         Equal(Path.GetFullPath(filePath), fileReport.Source, "file report source path");
         Equal(1, fileReport.RegisteredEntryCount, "file registered entry count");
         Equal(2, fileReport.RegisteredTextCount, "file registered text count");
-        Equal(0, fileReport.FallbackTextCount, "file load needs no fallback");
         Equal("文件文本 {0}", ModResources.Translate("tt.file", "zhCN"), "file text registered with BOM");
 
         var retryPath = Path.Combine(root, "retry.json");
@@ -353,8 +318,7 @@ internal static partial class Program
         True(loaded.Succeeded, "embedded UTF-8 table loads from calling assembly");
         Equal("配方 {0}", ModResources.Translate("tt.embedded", "zhCN"), "embedded language alias");
         False(ModResources.TryTranslate("tt.embedded", out _, "deDE"), "embedded missing language is not baked at load time");
-        True(DspCore.Resources.TryTranslateWithFallback("tt.embedded", Localization.LCID_DEDE, out var deEmbedded) && deEmbedded == "Recipe {0}",
-            "embedded missing language resolves through runtime fallback chain");
+        Equal("tt.embedded", ModResources.Translate("tt.embedded", "deDE"), "embedded missing language returns key");
         True(TranslationTableLoader.LoadEmbedded(resource).AlreadyLoaded, "embedded table deduplicated");
 
         var missing = TranslationTableLoader.LoadEmbedded("DSPCore.LogicTests.NoSuchTranslations.json", typeof(Program).Assembly,
@@ -389,14 +353,35 @@ internal static partial class Program
         {
             var mod = DspCore.Bind("tt.sources", ModKind.Standard, root);
             var localization = mod.Localization;
-            mod.UseResourceAssembly(new LocaleAssembly());
-            localization.SetDefaultLanguage("zh-CN").Load("Fixture.Locale");
+            const string ticket = "电磁奖券";
+            localization.Add(ticket, en: "Electromagnetic Ticket", ja: "電磁チケット", fr: "Ticket électromagnétique");
+            Equal(ticket, ModResources.Translate(ticket, "zh-CN"), "untranslated Chinese uses the key");
+            False(ModResources.TryTranslate(ticket, out _, "zh-CN"), "key text is not registered as a synthetic translation");
+            localization.Add(ticket, en: " ", zh: "奖券", de: "Los", ko: "티켓", es: "Boleto", ru: "Билет");
+            var expected = new[] { "奖券", "Electromagnetic Ticket", "Ticket électromagnétique", "Los", "電磁チケット", "티켓", "Boleto", "Билет" };
+            SequenceEqual(expected, ModLocalization.OfficialLanguages.Select(code => ModResources.Translate(ticket, code)), "each named argument maps to its official language");
+            Equal(8, DspCore.Resources.GetLocalizations().Count(x => x.Key == ticket && x.OwnerModGuid == "tt.sources"), "all translations inherit the owner");
+            DspCore.Resources.RegisterLocalizationOverride(new LocalizationEntry(ticket, "en", "Player ticket", "player"));
+            localization.Add(ticket, en: "New ticket", ja: "券");
+            Equal("Player ticket", ModResources.Translate(ticket, "en"), "same-language overrides keep precedence");
+            Equal("券", ModResources.Translate(ticket, "ja"), "supplied language updates");
+            Equal("Boleto", ModResources.Translate(ticket, "es"), "omitted language retains its text");
+            Reject<ArgumentException>(() => localization.Add(" ", en: "invalid"));
+            var companion = mod.Resources.FromAssembly(new LocaleAssembly());
+            var sameName = mod.Resources.FromAssembly(new LocaleAssembly());
+            False(ReferenceEquals(companion, sameName), "different assemblies sharing a display name retain separate sources");
+            localization.Load(companion, "Fixture.Locale");
             Equal("机器 {0}", ModResources.Translate("sources.machine", "zhCN"), "companion prefix adds a dot");
             False(ModResources.TryTranslate("sources.machine", out _, "enUS"), "no synthetic translation");
-            localization.SetText("sources.machine", "zhCN", "机床 {0}").Load("Fixture.Locale.");
+            localization.Add("sources.machine", zh: "机床 {0}").Load(companion, "Fixture.Locale.");
             Equal("机床 {0}", ModResources.Translate("sources.machine", "zhCN"), "dotted prefix deduplicates");
+            Localization.CurrentLanguageLCID = Localization.LCID_ENUS;
+            Equal("sources.machine", "sources.machine".Translate(2), "missing English text does not format Chinese");
+            Localization.CurrentLanguageLCID = Localization.LCID_ZHCN;
             Equal("机床 2", "sources.machine".Translate(2), "formatting uses registered translations");
 
+            localization.Load(sameName, "Locale");
+            Equal("机器 {0}", ModResources.Translate("sources.machine", "zhCN"), "a different source sharing the name loads independently");
             File.WriteAllText(Path.Combine(directory.FullName, "de-DE.json"), "{\"sources.local\":\"Deutsch\"}");
             File.WriteAllText(Path.Combine(root, "extra.json"), "{\"sources.file\":{\"ru\":\"Привет\"}}");
             localization.Load("Languages").Load("extra.json");
@@ -410,9 +395,9 @@ internal static partial class Program
             Equal("启动", ModResources.Translate("sources.inline", "zh"), "other languages remain intact");
             Equal("Stop", ModResources.Translate("sources.second", "en"), "second key registered");
 
-            localization.SetText("tt.embedded", "zh-CN", "临时");
-            mod.UseResourceAssembly(mod.Assembly).Localization.Load("DSPCore.LogicTests.Fixtures.translations.json");
-            Equal("配方 {0}", ModResources.Translate("tt.embedded", "zh-CN"), "single embedded table after switching assemblies");
+            localization.Add("tt.embedded", zh: "临时");
+            mod.Localization.Load("DSPCore.LogicTests.Fixtures.translations.json");
+            Equal("配方 {0}", ModResources.Translate("tt.embedded", "zh-CN"), "single embedded table alongside companion");
 
             var retry = Path.Combine(root, "retry.json");
             File.WriteAllText(retry, "{");
@@ -457,7 +442,6 @@ internal static partial class Program
 
         DspCore.Resources.RegisterLocalizationOverride(new LocalizationEntry("vanilla.name", "zh-CN", "玩家译名", "DSPCore.LocaleOverride"));
         DspCore.Resources.RegisterLocalization(new LocalizationEntry("vanilla.author", "zh-CN", "作者译名", "mod.b"));
-        DspCore.Resources.RegisterModDefaultLanguage("mod.a", "en-US");
         DspCore.Resources.RegisterLocalization(new LocalizationEntry("mod.owned", "en-US", "Mod Text", "mod.a"));
         LocalizationRuntime.ResetForTests();
         try
@@ -469,13 +453,13 @@ internal static partial class Program
             LocalizationRuntime.SeedLanguage(seededEn, 1);
             True(seededEn[0] == null, "single-language override does not seed fallback into other vanilla language slot");
             True(seededEn[1] == null, "single-language author entry does not seed fallback into other vanilla language slot");
-            Equal("Mod Text", seededEn[2], "owned mod key still seeds fallback for other languages");
+            Equal("Mod Text", seededEn[2], "English text seeds the English table");
 
             var seededZh = new string[3];
             LocalizationRuntime.SeedLanguage(seededZh, 0);
             Equal("玩家译名", seededZh[0], "override seeds its own language");
             Equal("作者译名", seededZh[1], "author entry seeds its own language");
-            Equal("Mod Text", seededZh[2], "owned mod key fallback seeded for Chinese");
+            Equal("mod.owned", seededZh[2], "missing language keeps the original key");
 
             LocalizationRuntime.ApplyLanguage(0);
             Equal("玩家译名", Localization.strings[0][0], "override applied to its language");
@@ -484,13 +468,13 @@ internal static partial class Program
             Equal("作者译名", Localization.strings[0][1], "author entry applied to its language");
             Equal("Vanilla Author", Localization.strings[1][1], "English vanilla author translation preserved");
             Equal("Автор", Localization.strings[2][1], "Russian vanilla author translation preserved");
-            Equal("Mod Text", Localization.strings[0][2], "mod key fallback in Chinese");
+            Equal("mod.owned", Localization.strings[0][2], "missing language keeps the original key");
             Equal("Mod Text", Localization.strings[1][2], "mod key direct in English");
-            Equal("Mod Text", Localization.strings[2][2], "mod key fallback in Russian");
+            Equal("mod.owned", Localization.strings[2][2], "missing language keeps the original key");
             DspCore.Resources.RegisterLocalization(new LocalizationEntry("mod.owned", "ru-RU", "Текст", "mod.a"));
             LocalizationRuntime.ApplyLanguage(2);
-            Equal("Текст", Localization.strings[2][2], "late Russian translation supersedes the cached English fallback");
-            Equal("Mod Text", Localization.strings[0][2], "unrelated language keeps its English fallback");
+            Equal("Текст", Localization.strings[2][2], "late Russian translation supersedes the raw key");
+            Equal("mod.owned", Localization.strings[0][2], "missing language keeps the original key");
             Equal("Автор", Localization.strings[2][1], "refresh preserves adjacent vanilla text");
             Equal(6f, Localization.floats[2][1], "expanding localization tables preserves vanilla numeric data");
         }
@@ -646,16 +630,8 @@ internal static partial class Program
             DspCore.Resources.RegisterLocalization(new LocalizationEntry("trim.a", "zhCN", "甲", " mod.trim "));
             DspCore.Resources.RegisterLocalization(new LocalizationEntry("trim.b", "zhCN", "乙", " mod.trim "));
             DspCore.Resources.RegisterLocalization(new LocalizationEntry("trim.c", "enUS", "C", " mod.trim "));
-            Equal(Localization.LCID_ZHCN, DspCore.Resources.ResolveModDefaultLanguageId("mod.trim"), "owner GUID trimmed for language counts");
-            LocalizationFallbackPolicy.SetActiveOrder("mod,key");
-            try
-            {
-                True(DspCore.Resources.TryTranslateWithFallback("trim.a", Localization.LCID_RURU, out var modText) && modText == "甲", "mod fallback slot uses trimmed owner language");
-            }
-            finally
-            {
-                LocalizationFallbackPolicy.ResetForTests();
-            }
+            Equal("trim.a", ModResources.Translate("trim.a", "ru"), "other entries cannot supply a missing language");
+            Equal("甲", ModResources.Translate("trim.a", "zh"), "registered language remains available");
         }
         finally
         {

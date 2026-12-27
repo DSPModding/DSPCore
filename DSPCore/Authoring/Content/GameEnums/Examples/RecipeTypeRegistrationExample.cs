@@ -7,7 +7,7 @@ public static class RecipeTypeRegistrationExample
     public static void Register(ModContext mod)
     {
         var casting = mod.RegisterRecipeType("casting");
-        mod.Data(data =>
+        mod.CreateProtos(data =>
         {
             data.CloneBuilding("press", 2305)
                 .AssemblerRecipeType(ERecipeType.Assemble, ERecipeType.Smelt, casting)

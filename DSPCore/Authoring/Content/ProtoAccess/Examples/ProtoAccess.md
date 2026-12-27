@@ -2,7 +2,7 @@
 
 Use this when a mod needs to inspect or adjust protos declared by the game, by DSPCore, or by another mod in an earlier data phase.
 
-Register the adjustment in `DataUpdates` when it depends on normal data declarations. Use `DataFinalFixes` only for final cross-mod cleanup before derived caches are rebuilt.
+Register the adjustment in `ModifyProtos` when it depends on normal data declarations. Use `FinalizeProtos` only for final cross-mod cleanup before derived caches are rebuilt.
 
 Common lookups use `data.GetItem(...)`, `data.GetRecipe(...)`, `data.GetTech(...)`, and `data.GetTutorial(...)`. Full enumeration is available through `data.Items` and the matching recipe, tech and tutorial properties.
 

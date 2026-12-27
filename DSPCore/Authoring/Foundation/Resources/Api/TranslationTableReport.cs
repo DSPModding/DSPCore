@@ -9,12 +9,6 @@ namespace DSPCore;
 internal enum TranslationIssueKind
 {
     /// <summary>
-    /// 回退语言代码无法解析。
-    /// The fallback language code cannot be resolved.
-    /// </summary>
-    InvalidFallback = 0,
-
-    /// <summary>
     /// 程序集里找不到指定的嵌入资源。
     /// The specified embedded resource was not found in the assembly.
     /// </summary>
@@ -63,10 +57,10 @@ internal enum TranslationIssueKind
     MissingTranslation = 8,
 
     /// <summary>
-    /// 缺少译文且没有可用的回退译文。
-    /// A translation is missing and no fallback text is available.
+    /// 此词条没有可用的译文。
+    /// The entry has no usable translation.
     /// </summary>
-    MissingFallback = 9,
+    NoUsableTranslation = 9,
 
     /// <summary>
     /// 译文的格式花括号配对不合法。
@@ -181,11 +175,10 @@ internal sealed class TranslationTableReport
     private int warningCount;
     private int errorCount;
 
-    internal TranslationTableReport(string source, string ownerModGuid, string fallbackLanguage)
+    internal TranslationTableReport(string source, string ownerModGuid)
     {
         Source = source ?? string.Empty;
         OwnerModGuid = ownerModGuid ?? string.Empty;
-        FallbackLanguage = fallbackLanguage ?? string.Empty;
     }
 
     /// <summary>
@@ -199,12 +192,6 @@ internal sealed class TranslationTableReport
     /// Owning mod GUID used for this registration.
     /// </summary>
     public string OwnerModGuid { get; }
-
-    /// <summary>
-    /// 调用方请求的回退语言代码。
-    /// Fallback language code requested by the caller.
-    /// </summary>
-    public string FallbackLanguage { get; }
 
     /// <summary>
     /// 表中读取到的词条数量。
@@ -223,12 +210,6 @@ internal sealed class TranslationTableReport
     /// Number of registered key and language text pairs.
     /// </summary>
     public int RegisteredTextCount { get; internal set; }
-
-    /// <summary>
-    /// 用回退语言补齐的译文数量。
-    /// Number of texts filled from the fallback language.
-    /// </summary>
-    public int FallbackTextCount { get; internal set; }
 
     /// <summary>
     /// 没有任何可用译文而被跳过的词条数量。

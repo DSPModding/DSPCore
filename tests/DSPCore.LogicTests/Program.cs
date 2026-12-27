@@ -17,6 +17,7 @@ internal static partial class Program
         if (args.Length == 2 && args[0] == "--installed-content")
         {
             InstalledContent(Path.GetFullPath(args[1]));
+            VerifyIconSetShaders(Path.GetFullPath(Path.Combine(args[1], "..", "resources.assets")));
             Console.WriteLine("[PASS] Installed game translations and icon tags");
             return 0;
         }
@@ -219,6 +220,7 @@ internal static partial class Program
         Run("Localization fallback and overrides", LocalizationFallbackAndOverrides);
         Run("Resource roots resolve and read files", ResourceRootsResolveAndReadFiles);
         Run("Icon runtime loading and binding", IconRuntimeLoadingAndBinding);
+        Run("Independent DLL and bundle resources", IndependentResources);
         Run("Virtual icon mounts and normalized PNGs", MountedIconTests.Run);
         Run("Icon mount integrity and corrupted icon data", IconMountIntegrityTests.Run);
         Run("Stack scopes, aggregation, and overfilled grids", StackTests.Run);
@@ -294,7 +296,7 @@ internal static partial class Program
         Run("Model chain and shared builder recipe type", SharedContentDeclarations);
         Run("Multiplayer export failures and adapter snapshots", MultiplayerExports);
         Run("Incomplete Cargo tables and recovery", IncompleteCargoTables);
-        Run("DataPostLoad phase ordering and vanilla proto refresh", DataPostLoadPhaseAndVanillaRefresh);
+        Run("OnProtosLoaded ordering and vanilla proto refresh", OnProtosLoadedAndVanillaRefresh);
         Run("Mounted AssetBundle handle and TryGetAssetBundle lookup", MountedAssetBundleHandleLookup);
         Run("BuildingParameters recipe-type matcher transpiler", BuildingParameterRecipeMatcherTranspiler);
         Run("MegaStructure receiver product update and power label overrides", MegaStructureReceiverProductUpdateAndPowerLabels);
@@ -1675,15 +1677,25 @@ internal static partial class Program
         var consumer = DspCore.Bind("mod.consumer", ModKind.Standard);
         var provider = DspCore.Bind("mod.provider", ModKind.Standard);
         var first = DspCore.Bind("mod.first", ModKind.Standard);
-        consumer.DataUpdates(_ => phaseOrder.Add("consumer"), o => o.After("mod.provider").Priority = -100);
-        provider.DataUpdates(_ => phaseOrder.Add("provider"), o => o.Priority = 100);
-        first.DataUpdates(_ => phaseOrder.Add("first"), o => o.Before("mod.provider").Priority = 500);
-        consumer.DataPostLoad(_ => phaseOrder.Add("index"));
+        var reader = consumer.ModifyProtos(_ => phaseOrder.Add("consumer"));
+        provider.ModifyProtos(_ => phaseOrder.Add("provider")).Priority(100);
+        first.ModifyProtos(_ => phaseOrder.Add("first")).Before("mod.provider").Priority(500);
+        consumer.ModifyProtos(_ => phaseOrder.Add("independent"));
+        reader.After("mod.first").After("mod.provider").After(" mod.provider ").Priority(-100).Purpose("read recipes");
+        var readback = DspCore.ProtoRegistration.GetActionsByPhase(CoreDataPhase.DataUpdates).Single(a => a.Purpose == "read recipes");
+        SequenceEqual(new[] { "mod.first", "mod.provider" }, readback.AfterMods, "dependencies append once in declaration order");
+        var index = consumer.OnProtosLoaded(_ => phaseOrder.Add("index"));
         Equal(0, phaseOrder.Count, "registration does not execute phase callbacks");
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
-        SequenceEqual(new[] { "first", "provider", "consumer" }, phaseOrder, "phase actions obey before/after mod constraints regardless of numeric priority");
+        SequenceEqual(new[] { "independent", "first", "provider", "consumer" }, phaseOrder, "phase actions obey before/after mod constraints regardless of numeric priority");
+        Reject<InvalidOperationException>(() => reader.Priority(1));
+        Reject<InvalidOperationException>(() => reader.After("late"));
+        Reject<InvalidOperationException>(() => reader.Before("late"));
+        Reject<InvalidOperationException>(() => reader.Purpose("late"));
+        index.Purpose("still open");
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.PostLoad);
-        SequenceEqual(new[] { "first", "provider", "consumer", "index" }, phaseOrder, "reader runs only at post-load");
+        Reject<InvalidOperationException>(() => index.Before("late"));
+        SequenceEqual(new[] { "independent", "first", "provider", "consumer", "index" }, phaseOrder, "reader runs only at post-load");
     }
 
     private static void DeferredChainingForIconsAndBuildBar()
@@ -1699,8 +1711,8 @@ internal static partial class Program
             var mod = DspCore.Bind("mod.defer", ModKind.Standard);
             item.BindIcon(mod.Resources, "deferred-icon", pngPath);
             True(item.BindBuildBarWhenReady(new BuildBarSlot(3, 2, 6)), "deferred SetBuildBar accepted while item.ID is 0");
-            mod.GetData().RegisterItem("deferred-item", item);
-            var remapped = mod.GetData().RegisterItem("remapped-item", new ItemProto { ID = item.ID }.BindIcon(mod.Resources, "remapped", pngPath));
+            mod.TestPhase().RegisterItem("deferred-item", item);
+            var remapped = mod.TestPhase().RegisterItem("remapped-item", new ItemProto { ID = item.ID }.BindIcon(mod.Resources, "remapped", pngPath));
 
             True(item.ID >= StableProtoIdRuntime.SafeCustomIdStart && item.ID < 12000, "item received safe ID on register");
             Equal(item.ID, DspCore.BuildBar.GetEffectiveBindings()[new BuildBarSlot(3, 2, 6)], "deferred build bar materialized to final item ID");

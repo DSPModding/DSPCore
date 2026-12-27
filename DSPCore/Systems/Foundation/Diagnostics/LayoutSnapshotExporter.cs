@@ -27,7 +27,7 @@ internal static class LayoutSnapshotExporter
         exportEnabled = developer.BindBool(
             ExportKey,
             defaultValue: false,
-            description: "Export prototypes, icon atlas and available UI panels after DataPostLoad for DSPCore.LayoutEditor.");
+            description: "Export prototypes, icon atlas and available UI panels after OnProtosLoaded for DSPCore.LayoutEditor.");
         DspCore.ProtoRegistration.DataPostLoad(DSPCorePlugin.PluginGuid, _ => TryExportAfterPostLoad(), priority: int.MaxValue);
     }
 

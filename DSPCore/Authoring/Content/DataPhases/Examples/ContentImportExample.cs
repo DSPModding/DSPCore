@@ -12,10 +12,13 @@ public static class ContentImportExample
 
     public static void FromCompanion(ModContext mod)
     {
-        mod.UseResourceAssembly("Example.Assets.dll");
-        mod.Resources.MountResourceAssembly("Example.Assets", "Assets/Example/");
-        mod.ImportEmbeddedContent("Example.Assets.content.json");
-        mod.Data(data => data.CreateHiddenItem("press-marker", EItemType.Material, 100)
+        // Awake 先把 DLL 里的图标挂到 JSON 使用的固定路径。
+        var source = mod.Resources.FromAssembly("Example.Assets.dll");
+        source.Mount("Example.Assets", "Assets/Example/");
+        // 当场解析并校验。CreateProtos 新增原型，ModifyProtos 再调整已有原型的布局。
+        mod.ImportContent(source, "content.json");
+        // 还可以登记一个回调，在 CreateProtos 额外创建不占格位的隐藏物品。
+        mod.CreateProtos(data => data.CreateHiddenItem("press-marker", EItemType.Material, 100)
             .Icon("Assets/Example/marker").IconTag("marker"));
     }
 }

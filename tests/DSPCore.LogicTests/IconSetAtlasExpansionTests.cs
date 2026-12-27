@@ -8,13 +8,16 @@ internal static partial class Program
 {
     private static void IconSetAtlasExpansionAndDxbcPatching()
     {
-        // Each tier reserves the first slot for the empty icon.
-        foreach (var (first, last, width) in new[]
-                 { (0, 624, 25), (625, 1023, 32), (1024, 1599, 40), (1600, 2499, 50), (2500, 4095, 64) })
+        // Every square has one empty slot. The next icon must grow the side by exactly one.
+        Equal(25, IconSetDxbcPatcher.SelectGridCount(0), "empty atlas keeps the vanilla size");
+        for (int width = 25; width <= 64; width++)
         {
-            Equal(width, IconSetDxbcPatcher.SelectGridCount(first), "first icon count requiring grid " + width);
-            Equal(width, IconSetDxbcPatcher.SelectGridCount(last), "last usable slot for grid " + width);
+            Equal(width, IconSetDxbcPatcher.SelectGridCount(width * width - 1), "last usable slot for grid " + width);
+            Equal(Math.Min(width + 1, 64), IconSetDxbcPatcher.SelectGridCount(width * width), "first overflow for grid " + width);
         }
+        Equal(64, IconSetDxbcPatcher.SelectGridCount(int.MaxValue), "extreme positive count stays capped");
+        Reject<ArgumentOutOfRangeException>(() => IconSetDxbcPatcher.SelectGridCount(-1));
+        Reject<ArgumentOutOfRangeException>(() => IconSetDxbcPatcher.SelectGridCount(int.MinValue));
 
         // 2. Pure-C# LZ4 literal encode/decode round-trip (small, medium, multi-255 length).
         foreach (int len in new[] { 1, 14, 15, 16, 270, 1024 })
@@ -153,7 +156,7 @@ internal static partial class Program
         int originalUsage = IconSetAtlasRuntime.UsedCount;
         try
         {
-            foreach (var (usage, grid, capacity) in new[] { (700, 32, 1024), (1600, 50, 2500), (624, 25, 625) })
+            foreach (var (usage, grid, capacity) in new[] { (700, 27, 729), (1600, 41, 1681), (624, 25, 625) })
             {
                 IconSetAtlasRuntime.GridCount = IconSetDxbcPatcher.SelectGridCount(usage);
                 IconSetAtlasRuntime.UsedCount = usage;
@@ -166,6 +169,31 @@ internal static partial class Program
         {
             IconSetAtlasRuntime.GridCount = originalGrid;
             IconSetAtlasRuntime.UsedCount = originalUsage;
+        }
+    }
+
+    private static void VerifyIconSetShaders(string resources)
+    {
+        True(IconSetShaderPatcher.TryExtractTargetShaders(resources, out _, out _, out _, out var shaders),
+            "installed world shaders must be available");
+        foreach (var (spec, source) in shaders)
+        {
+            foreach (int width in new[] { 26, 41, 64 })
+            {
+                var updated = IconSetDxbcPatcher.PatchSerializedShaderObject(source, 1f / width,
+                    spec.IsWarningShader, spec.AllowPixelShader, out int changes);
+                True(updated != null && changes > 0, $"{spec.ShaderName} must patch for grid {width}");
+                // Reopen the serialized D3D11 payload and check the actual cell size in the exported program.
+                bool cell = false, doubleCell = false;
+                IconSetDxbcPatcher.PatchSerializedShaderObject(updated!, 0, false, false, out _, chunk =>
+                {
+                    cell |= chunk.AsSpan().IndexOf(BitConverter.GetBytes(1f / width)) >= 0;
+                    doubleCell |= chunk.AsSpan().IndexOf(BitConverter.GetBytes(2f / width)) >= 0;
+                    return chunk;
+                });
+                True(cell && (!spec.IsWarningShader || doubleCell), $"{spec.ShaderName} exported UV scale for grid {width}");
+            }
+            Console.WriteLine($"[PASS] Installed atlas shader {spec.ShaderName} at 26, 41 and 64 cells");
         }
     }
 

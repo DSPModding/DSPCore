@@ -36,7 +36,7 @@ Register during your mod `Awake` (before the data phase), and make sure the item
 ## Lab research speed
 
 ```csharp
-mod.Data(data => data.CloneBuilding("fast-lab", 2901).ResearchSpeedMultiplier(1.5f));
+mod.CreateProtos(data => data.CloneBuilding("fast-lab", 2901).ResearchSpeedMultiplier(1.5f));
 ```
 
 Declare the multiplier when creating an item or cloning a building during the data phases. DSPCore indexes the final registered item after those phases. Items sharing a model remain independent. No custom matrices are required. Labs scale research speed before applying stock limits and keep their production speed. Use a finite positive multiplier. Identical repeats on an item are allowed and conflicting values throw. Scaled speeds above 100000 fall back to the original speed. The model rate from `mod.SetResearchSpeedMultiplier(modelIndex, multiplier)` applies only to items without a declaration.

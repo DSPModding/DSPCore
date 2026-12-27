@@ -170,8 +170,8 @@ internal static partial class Program
         True(ConflictAlertRuntime.CheckEntry(), "previous conflicts cannot block a clean profile");
         var supplier = DspCore.Bind("mod.supplier", ModKind.Standard);
         var balance = DspCore.Bind("mod.balance", ModKind.Standard);
-        supplier.DataUpdates(data => data.GetRecipe(2001)!.ItemCounts[0] = 2);
-        balance.DataFinalFixes(data => data.GetRecipe(2001)!.ItemCounts[0] = 3);
+        supplier.ModifyProtos(data => data.GetRecipe(2001)!.ItemCounts[0] = 2);
+        balance.FinalizeProtos(data => data.GetRecipe(2001)!.ItemCounts[0] = 3);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         True(ConflictAlertRuntime.CheckEntry(), "one in-place writer is allowed");
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataFinalFixes);

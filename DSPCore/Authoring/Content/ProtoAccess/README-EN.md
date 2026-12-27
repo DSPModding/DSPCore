@@ -9,12 +9,12 @@ ProtoAccess owns the author-facing capability of inspecting and modifying data r
 - `ProtoPhaseContext` exposes lookup access to protos visible in the current phase.
 - Common lookups can use `data.GetItem(...)`, `data.GetRecipe(...)`, `data.GetTech(...)`, and `data.GetTutorial(...)`.
 - Use `data.CanMutate` to check the phase and `data.GetModel(...)` or `data.GetSignal(...)` for model and signal lookup.
-- Returned values are the proto object references used by the current phase. Mutating them in `DataUpdates` and `DataFinalFixes` takes effect before DSPCore writes to LDB or rebuilds derived caches.
+- Returned values are the proto object references used by the current phase. Mutating them in `ModifyProtos` and `FinalizeProtos` takes effect before DSPCore writes to LDB or rebuilds derived caches.
 
-## Capability: Adjust Data In DataUpdates / DataFinalFixes
+## Capability: Adjust Data In ModifyProtos / FinalizeProtos
 
 ```csharp
-mod.DataUpdates(data =>
+mod.ModifyProtos(data =>
 {
     var page = TabSlot.Vanilla(1);
     data.GetItem(1001).SetGridIndex(page, 1, 5);
@@ -27,8 +27,8 @@ mod.DataUpdates(data =>
 
 ## Boundaries
 
-- `Data` is still mainly for declaring new protos. Cross-mod mutation belongs in `DataUpdates` or `DataFinalFixes`.
-- `CanMutate` is true only on the live `DataUpdates` or `DataFinalFixes` context. It is false for `Data`, `DataPostLoad` and retained contexts. The framework cannot intercept direct writes to native fields.
+- `CreateProtos` is still mainly for declaring new protos. Cross-mod mutation belongs in `ModifyProtos` or `FinalizeProtos`.
+- `CanMutate` is true only on the live `ModifyProtos` or `FinalizeProtos` context. It is false for `CreateProtos`, `OnProtosLoaded` and retained contexts. The framework cannot intercept direct writes to native fields.
 - `Items` / `Recipes` / `Techs` / `Tutorials` merge current LDB objects and visible registrations by ID; a new registration cannot replace an existing ID.
 - Pass the vanilla ID to `data.GetItem(1001)` or use a local or qualified stable key for mod content. `Get*` throws `InvalidOperationException` for missing targets. Use `TryGet*` for optional references.
 

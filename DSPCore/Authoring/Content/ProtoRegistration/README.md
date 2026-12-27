@@ -5,7 +5,7 @@ ProtoRegistration 模块让模组把 `ItemProto`、`RecipeProto`、`TechProto`�
 ## 这个模块带来什么便利
 
 - 你不需要每个模组各自寻找 LDB 写入时机、手动插入 `ProtoSet` 或漏掉缓存重建。
-- 你可以用 `Data`、`DataUpdates`、`DataFinalFixes` 回调表达“先声明、再跨模组调整、最后修正”的顺序，接近 Factorio 的 data.lua / data-updates.lua / data-final-fixes.lua。
+- 你可以用 `CreateProtos`、`ModifyProtos`、`FinalizeProtos` 回调表达“先声明、再跨模组调整、最后修正”的顺序，接近 Factorio 的 data.lua / data-updates.lua / data-final-fixes.lua。
 - DSPCore 会在应用 Proto 后重建物品、模型、配方、信号、图标等关键派生缓存，减少“数据写进去了但 UI/索引没更新”的问题。
 - 新内容可以用 `ProtoStableId` 声明稳定身份。作者给稳定 key 和可选 preferred int；DSPCore 会把它解析为实际运行时 int ID，并持久化映射，避免跨模组 ID 冲突和未来重命名迁移断裂。
 - 旧 LDBTool 的 `PreAddProto` / `PostAddProto` 会桥接到 ProtoRegistration，便于已有代码迁移。
@@ -13,31 +13,24 @@ ProtoRegistration 模块让模组把 `ItemProto`、`RecipeProto`、`TechProto`�
 
 ## 功能：注册数据阶段回调
 
-在 `Data` 中声明新内容。第一轮会解析前向引用、提交通过校验的声明，再刷新物品、配方和科技关系。`DataUpdates` 和 `DataFinalFixes` 用于修改已有对象。第二轮重建依赖和派生表后，计算器和百科可在 `DataPostLoad` 中读取结果。
+在 `CreateProtos` 中声明新内容。第一轮会解析前向引用、提交通过校验的声明，再刷新物品、配方和科技关系。`ModifyProtos` 和 `FinalizeProtos` 用于修改已有对象。第二轮重建依赖和派生表后，计算器和百科可在 `OnProtosLoaded` 中读取结果。
 
 ```csharp
-mod.Data(data =>
+mod.CreateProtos(data =>
 {
     data.RegisterItem("machine", itemProto);
     data.RegisterRecipe("make-machine", recipeProto);
 });
-mod.DataUpdates(data => data.GetItem("machine").StackSize = 50);
-mod.DataFinalFixes(data => data.GetRecipe("make-machine").GridIndex = data.GetItem("machine").GridIndex);
-mod.DataPostLoad(data => { _ = data.Recipes; });
+mod.ModifyProtos(data => data.GetItem("machine").StackSize = 50);
+mod.FinalizeProtos(data => data.GetRecipe("make-machine").GridIndex = data.GetItem("machine").GridIndex);
+mod.OnProtosLoaded(data => { _ = data.Recipes; });
 ```
 
 回调须在所属阶段开始前登记。先按依赖排序，再按优先级从小到大、同值按登记顺序执行。可写上下文在回调返回时失效。阶段不符时会在分配编号或排队前抛出异常。未处理的异常结束当前回调，后续回调继续执行。原生字段的直接写入仍由作者负责。
 
-## 启动时直接登记
+## 查询编号
 
-阶段调度开始前，可用 `mod.GetData()` 提前取得 Data 编号。进入回调后使用本次传入的上下文。
-
-```csharp
-var data = mod.GetData();
-data.RegisterItem("machine", itemProto);
-data.RegisterTech("automation", techProto);
-data.RegisterRecipe("make-machine", recipeProto);
-```
+在 `Awake` 登记回调。进入 `CreateProtos` 后取得编号，等 `OnProtosLoaded` 再读最终结果。
 
 阶段内用 `data.TryGetItemId("part", out var id)` 解析本地键。阶段外用 `ProtoIds.TryGetItemId("other.mod:part", out var id)` 引用其他模组。`ProtoIds.TryGetRecipeId`、`TryGetTechId` 和 `TryGetId` 也接受限定键。`ProtoIds.TryGetStableKey` 可由编号反查限定键。
 
@@ -55,7 +48,7 @@ DSPCore 在入房和读档时检查编号快照。私有数据通过 `mod.Save.O
 建筑规则按物品的主键或已声明的旧别名找回存档编号。`savedModelIndex` 是旧模型段的起点，变体按当前模型段的长度逐个对应。即使模型编号没变，匹配的建筑规则也优先于全局模型转换。多个已启用的规则对同一组合给出相同目标时只生效一次，目标冲突或旧模型段超出 1 到 2047 时阻止读档。
 
 ```csharp
-mod.Data(data =>
+mod.CreateProtos(data =>
 {
     data.RegisterItem(new ProtoStableId("example-machine", preferredId: 9501), itemProto);
     mod.RegisterBuildBarItem(3, itemProto);
@@ -68,13 +61,7 @@ mod.Data(data =>
 var identity = new ProtoStableId("example-machine-v2", 9501, new[] { "example-machine" });
 ```
 
-直接入口也支持稳定身份：
-
-```csharp
-mod.GetData().RegisterRecipe(new ProtoStableId("example-machine-recipe", 9502), recipeProto);
-```
-
-没有稳定身份的注册仍按传入的 `Proto.ID` 工作；如果在 `Data` 阶段与已有 LDB ID 或同阶段注册重复，DSPCore 会把它当成注册错误，而不是静默覆盖已有内容。跨模组修改已有对象应放在 `DataUpdates` / `DataFinalFixes`。
+没有稳定身份的注册仍按传入的 `Proto.ID` 工作；如果在 `CreateProtos` 阶段与已有 LDB ID 或同阶段注册重复，DSPCore 会把它当成注册错误，而不是静默覆盖已有内容。跨模组修改已有对象应放在 `ModifyProtos` / `FinalizeProtos`。
 
 同阶段同类型同编号以第一条合法声明为准。写入前校验失败的对象不会进入 LDB、后续阶段查询或注册原型预载，也不会阻止其他合法对象生效。修改已分配的编号会导致声明被拒绝。DSPCore 清除本次声明的键、别名和全部变体反查，并恢复历史映射。此检查不能撤销已对 LDB 对象做出的原位修改。
 
@@ -106,21 +93,21 @@ itemProto.GridIndex = TabSlot.Vanilla(1).GridIndex(row: 2, index: 3);
 
 ## 功能：选择数据阶段
 
-- `CoreDataPhase.Data` / `mod.Data(...)`：初始数据声明，适合新增 Proto 和基础字段。
-- `CoreDataPhase.DataUpdates` / `mod.DataUpdates(...)`：跨模组数据调整，适合依赖其他模组声明后的修改。
-- `CoreDataPhase.DataFinalFixes` / `mod.DataFinalFixes(...)`：最终修正，适合在派生缓存重建前收口。
-- `CoreDataPhase.PostLoad` / `mod.DataPostLoad(...)` 只读。回调结束后受管注册保持关闭。
+- `CoreDataPhase.Data` / `mod.CreateProtos(...)`：初始数据声明，适合新增 Proto 和基础字段。
+- `CoreDataPhase.DataUpdates` / `mod.ModifyProtos(...)`：跨模组数据调整，适合依赖其他模组声明后的修改。
+- `CoreDataPhase.DataFinalFixes` / `mod.FinalizeProtos(...)`：最终修正，适合在派生缓存重建前收口。
+- `CoreDataPhase.PostLoad` / `mod.OnProtosLoaded(...)` 只读。回调结束后受管注册保持关闭。
 
-不要把所有逻辑都塞进 `DataFinalFixes`。只有确实依赖其他声明完成后的收口逻辑才放到最终修正阶段。
+不要把所有逻辑都塞进 `FinalizeProtos`。只有确实依赖其他声明完成后的收口逻辑才放到最终修正阶段。
 
 ## 调用后 DSPCore 会怎么处理
 
-- 启动阶段只记录数据阶段回调和直接注册项，不立即写 LDB。
+- 启动阶段只记录原型阶段回调，不立即写 LDB。
 - 运行时进入某个数据阶段后，先按依赖顺序执行该阶段回调，就绪的回调按优先级和登记顺序执行。
-- 作者通过 `ProtoPhaseContext` 登记的新原型统一在 `Data` 提交。
+- 作者通过 `ProtoPhaseContext` 登记的新原型统一在 `CreateProtos` 提交。
 - 带 `ProtoStableId` 的注册会先解析最终运行时 int ID；已有映射优先，其次尝试 alias，其次尝试 preferred int，最后从自定义 ID 区间分配。
 - 运行时按阶段取出注册项，并按具体 Proto 类型分组写入对应 LDB `ProtoSet`。
-- `Data` 阶段不再允许无稳定身份的重复 int ID 静默覆盖已有内容；这类冲突会作为结构化异常记录到 Errors 和日志。
+- `CreateProtos` 阶段不再允许无稳定身份的重复 int ID 静默覆盖已有内容；这类冲突会作为结构化异常记录到 Errors 和日志。
 - 如果找不到对应 LDB `ProtoSet`，该组会被跳过并写日志。
 - 每个阶段只应用一次，重复触发不会重复插入同一阶段的数据。
 - 最终修正后会重建 LDB 索引、物品派生缓存、模型派生缓存、配方派生缓存、自定义配方类型、信号索引和图标缓存。

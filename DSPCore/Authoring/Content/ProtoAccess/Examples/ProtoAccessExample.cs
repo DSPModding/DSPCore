@@ -6,19 +6,19 @@ namespace ExampleMod;
 // This file is a documentation example and is excluded from DSPCore compilation.
 //
 // 用途：
-// - 在 DataUpdates / DataFinalFixes 中读取当前阶段可见的 Proto。
+// - 在 ModifyProtos / FinalizeProtos 中读取当前阶段可见的 Proto。
 // - 修改前面阶段或其他模组已经声明的物品、配方、科技或教程。
 // - 避免每个模组自己猜 LDB 写入时机和缓存重建时机。
 //
 // Usage:
 // - Register the phase callback during plugin startup.
-// - Use DataUpdates for normal cross-mod adjustment.
-// - Use DataFinalFixes only for final cleanup before derived caches are rebuilt.
+// - Use ModifyProtos for normal cross-mod adjustment.
+// - Use FinalizeProtos only for final cleanup before derived caches are rebuilt.
 public static class ProtoAccessExample
 {
     public static void Register(ModContext mod)
     {
-        mod.DataUpdates(data =>
+        mod.ModifyProtos(data =>
         {
             var page = TabSlot.Vanilla(1);
             data.GetItem(1001).SetGridIndex(page, 1, 5);
@@ -26,7 +26,7 @@ public static class ProtoAccessExample
                 recipe.SetGridIndex(page, 1, 6);
         });
 
-        mod.DataFinalFixes(data =>
+        mod.FinalizeProtos(data =>
         {
             if (!data.CanMutate)
             {

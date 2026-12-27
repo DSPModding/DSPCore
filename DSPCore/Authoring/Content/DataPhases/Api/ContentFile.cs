@@ -12,12 +12,21 @@ namespace DSPCore;
 
 public static partial class ModExtensions
 {
-    /// <summary>读取 JSON 文本，在 Data 创建内容，在 DataUpdates 调整已有布局。Reads JSON text, creates content in Data and edits existing layouts in DataUpdates.</summary>
+    /// <summary>读取 JSON 文本，在 CreateProtos 创建内容，在 ModifyProtos 调整已有布局。Reads JSON text, creates content in CreateProtos and edits existing layouts in ModifyProtos.</summary>
     public static void ImportContent(this ModContext mod, string json)
     {
         if (mod == null) throw new ArgumentNullException(nameof(mod));
         if (json == null) throw new ArgumentNullException(nameof(json));
         ContentFile.Read(json).Register(mod);
+    }
+
+    /// <summary>从指定来源读取并登记 JSON 内容。Imports JSON content from the specified source.</summary>
+    public static void ImportContent(this ModContext mod, ResourceSource source, string path)
+    {
+        if (mod == null) throw new ArgumentNullException(nameof(mod));
+        if (source == null) throw new ArgumentNullException(nameof(source));
+        using var stream = source.OpenRead(path) ?? throw new FileNotFoundException(path);
+        mod.ImportContent(ContentFile.ReadText(stream));
     }
 
     /// <summary>从模组资源根读取并登记 JSON 内容文件。Reads and registers a JSON content file relative to the mod resource root.</summary>
@@ -29,7 +38,7 @@ public static partial class ModExtensions
         mod.ImportContent(ContentFile.ReadText(stream));
     }
 
-    /// <summary>按清单资源名导入嵌入的 JSON 内容，默认使用模组当前资源程序集。Imports embedded JSON by manifest resource name from the current resource assembly unless another is supplied.</summary>
+    /// <summary>按清单资源名导入嵌入的 JSON 内容，默认使用插件程序集。Imports embedded JSON by manifest resource name from the plugin assembly unless another is supplied.</summary>
     public static void ImportEmbeddedContent(this ModContext mod, string resourceName, Assembly? assembly = null)
     {
         if (mod == null) throw new ArgumentNullException(nameof(mod));
@@ -266,13 +275,11 @@ internal sealed class ContentFile
         ProtoRegistrationRuntime.CheckRegistrationPhase(CoreDataPhase.Data, callback: true, owner: mod.Guid);
         foreach (var tab in pages.Values)
             if (tab.title != null) tab.resolved = mod.RegisterTab(tab.id, tab.title, tab.iconPath ?? "");
-        mod.Data(data => Create(mod, data), order =>
-        {
-            foreach (var tab in pages.Values)
-                if (ProtoStableId.TryParseQualified(tab.id, out var owner, out _) && owner != mod.Guid && !TabSlot.TryGet(tab.id, out _))
-                    order.After(owner);
-        });
-        mod.DataUpdates(Update);
+        var order = mod.CreateProtos(data => Create(mod, data));
+        foreach (var tab in pages.Values)
+            if (ProtoStableId.TryParseQualified(tab.id, out var owner, out _) && owner != mod.Guid && !TabSlot.TryGet(tab.id, out _))
+                order.After(owner);
+        mod.ModifyProtos(Update);
     }
 
     private void Create(ModContext mod, ProtoPhaseContext data)

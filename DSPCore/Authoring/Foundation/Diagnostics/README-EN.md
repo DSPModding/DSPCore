@@ -55,7 +55,7 @@ Use `ExclusiveDomain.Custom("industry:balance")` for a shared custom domain. IDs
 
 ### Field audit
 
-DSPCore retains references to protos present before `Data` and compares values around each `Data`, `DataUpdates` and `DataFinalFixes` callback. It detects in-place array edits by content and refreshes the baseline between phases. New protos, repeated writes by the same mod, different fields and unchanged values are excluded.
+DSPCore retains references to protos present before `CreateProtos` and compares values around each `CreateProtos`, `ModifyProtos` and `FinalizeProtos` callback. It detects in-place array edits by content and refreshes the baseline between phases. New protos, repeated writes by the same mod, different fields and unchanged values are excluded.
 
 | Proto | Tracked fields |
 | --- | --- |

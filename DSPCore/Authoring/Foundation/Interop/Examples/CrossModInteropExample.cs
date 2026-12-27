@@ -41,7 +41,7 @@ public sealed class InteropConsumerPlugin : BaseUnityPlugin
             "com.example.fractionate:recipe-added",
             payload => Logger.LogInfo($"Observed recipe {payload.input} -> {payload.output}"));
 
-        mod.DataUpdates(data =>
+        mod.ModifyProtos(data =>
         {
             if (data.TryGetItemId("quantum-core", out var coreId))
             {

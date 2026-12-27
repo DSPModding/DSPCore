@@ -15,8 +15,8 @@ public static partial class ModExtensions
 internal static class Icons
 {
     /// <summary>
-    /// 获取当前运行时图标图集单边网格数（原版为 25，超出 625 个图标时自动扩容至 32/40/50/64）。
-    /// Gets the active runtime IconSet atlas grid count per axis (25 in vanilla, auto-expanded to 32/40/50/64 when exceeding 625 icons).
+    /// 获取当前运行时图标图集单边网格数（按唯一图标数加一个保留格计算，单边 25 至 64）。
+    /// Gets the active runtime IconSet atlas grid count per axis (25 to 64 cells, allowing for one reserved slot).
     /// </summary>
     public static int AtlasGridCount => IconSetAtlasRuntime.GridCount;
 

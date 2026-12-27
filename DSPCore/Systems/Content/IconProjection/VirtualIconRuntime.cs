@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
@@ -26,7 +27,20 @@ internal static class VirtualIconRegistry
     private static readonly Dictionary<string, Mount> Mounts = new(StringComparer.OrdinalIgnoreCase);
     private static Node root = new();
 
-    internal static bool HasMounts => Volatile.Read(ref root).Children != null;
+    private static readonly ConcurrentDictionary<string, Sprite> PrivateIcons = new(StringComparer.OrdinalIgnoreCase);
+    internal static int Generation { get; private set; }
+    private static volatile bool hasPrivateIcons;
+    internal static void AddPrivateIcon(string path, Sprite sprite)
+    {
+        if (PrivateIcons.TryAdd(path, sprite)) hasPrivateIcons = true;
+        else
+        {
+            UnityEngine.Object.Destroy(sprite.texture);
+            UnityEngine.Object.Destroy(sprite);
+        }
+    }
+
+    internal static bool HasMounts => hasPrivateIcons || Volatile.Read(ref root).Children != null;
 
     internal static VirtualIconMount Add(string prefix, string owner, string source, string sourcePrefix,
         Func<VirtualIconLoadResult> load, Dictionary<string, MountedBundleRuntime.Asset>? assets = null, AssetBundle? bundle = null)
@@ -93,6 +107,7 @@ internal static class VirtualIconRegistry
 
     internal static bool TryResolve(string path, out Sprite sprite)
     {
+        if (hasPrivateIcons && path.StartsWith(ResourceSource.Reserved, StringComparison.OrdinalIgnoreCase) && PrivateIcons.TryGetValue(path, out sprite!)) return true;
         sprite = null!;
         var node = Volatile.Read(ref root);
         for (var i = 0; i < path.Length; i++)
@@ -105,7 +120,15 @@ internal static class VirtualIconRegistry
         return sprite != null;
     }
 
+    internal static bool HasAsset(string path) => FindAsset(path) != null;
+
     internal static bool TryResolveAsset(string path, Type type, out UnityEngine.Object result)
+    {
+        result = FindAsset(path)?.Resolve(type)!;
+        return result != null;
+    }
+
+    private static MountedBundleRuntime.Asset? FindAsset(string path)
     {
         var node = Volatile.Read(ref root);
         MountedBundleRuntime.Asset? asset = null;
@@ -115,8 +138,7 @@ internal static class VirtualIconRegistry
             node = child;
             if (node.Assets != null && node.Assets.TryGetValue(path, out var match)) asset = match;
         }
-        result = asset?.Resolve(type)!;
-        return result != null;
+        return asset;
     }
 
     internal static IReadOnlyList<VirtualIconMount> GetMounts()
@@ -138,10 +160,19 @@ internal static class VirtualIconRegistry
         {
             resources = new List<VirtualIconLoadResult>(Mounts.Count);
             foreach (var mount in Mounts.Values) resources.Add(mount.Resources);
+            Generation++;
             Mounts.Clear();
             Volatile.Write(ref root, new Node());
         }
 
+        foreach (var sprite in PrivateIcons.Values)
+        {
+            if (sprite == null) continue;
+            if (sprite.texture != null) UnityEngine.Object.Destroy(sprite.texture);
+            UnityEngine.Object.Destroy(sprite);
+        }
+        PrivateIcons.Clear();
+        hasPrivateIcons = false;
         foreach (var resource in resources) Release(resource);
         VirtualIcons.ClearPendingIconPaths();
         MountedBundleRuntime.ReleaseAll();

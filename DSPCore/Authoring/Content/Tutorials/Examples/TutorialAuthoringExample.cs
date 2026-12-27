@@ -7,7 +7,7 @@ namespace ExampleMod;
 //
 // 用途：
 // - 已经拿到 TutorialProto 时，用已绑定的 mod 完成注册。
-// - 在 Data 中先声明引用的内容，再登记指引。
+// - 在 CreateProtos 中先声明引用的内容，再登记指引。
 //
 // Usage:
 // - Prepare the TutorialProto fields before calling this chain.
@@ -16,6 +16,6 @@ public static class TutorialAuthoringExample
 {
     public static void Register(ModContext mod, TutorialProto tutorialProto)
     {
-        mod.Data(data => data.RegisterTutorial("machine-guide", tutorialProto));
+        mod.CreateProtos(data => data.RegisterTutorial("machine-guide", tutorialProto));
     }
 }

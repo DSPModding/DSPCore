@@ -197,7 +197,7 @@ internal static class LegacyProtos
                 catch (Exception ex) { TakeoverRegistry.Default.Fallback(Guid, $"EditDataAction {proto.ID}: {ex.Message}", "protos"); }
             }
         }
-        TakeoverRegistry.Default.Routed(Guid, "EditDataAction -> DataFinalFixes", "protos");
+        TakeoverRegistry.Default.Routed(Guid, "EditDataAction -> FinalizeProtos", "protos");
     }
 
     internal static void AfterAdd(bool __state, ref Action<Proto>? ___EditDataAction)

@@ -5,7 +5,7 @@ The ProtoRegistration block lets a mod register DSP protos such as `ItemProto`, 
 ## What This Block Gives You
 
 - You do not need every mod to find its own LDB insertion timing, mutate `ProtoSet` manually, or remember every cache rebuild.
-- You can express ordering through `Data`, `DataUpdates`, and `DataFinalFixes` callbacks: declare first, adjust across mods, then apply final fixes. This is close to Factorio's data.lua / data-updates.lua / data-final-fixes.lua flow.
+- You can express ordering through `CreateProtos`, `ModifyProtos`, and `FinalizeProtos` callbacks: declare first, adjust across mods, then apply final fixes. This is close to Factorio's data.lua / data-updates.lua / data-final-fixes.lua flow.
 - After applying protos, DSPCore rebuilds key item, model, recipe, signal, icon, and index caches, reducing cases where data exists but UI or derived indices are stale.
 - New content can declare a stable identity with `ProtoStableId`. Authors provide a stable key and an optional preferred int; DSPCore resolves it to the actual runtime int ID and persists that mapping, reducing cross-mod ID conflicts and future rename migration breaks.
 - Legacy LDBTool `PreAddProto` / `PostAddProto` calls bridge to ProtoRegistration for migration.
@@ -13,31 +13,24 @@ The ProtoRegistration block lets a mod register DSP protos such as `ItemProto`, 
 
 ## Capability: Register Data Phase Callbacks
 
-Declare content in `Data`. The first pass resolves forward references, inserts accepted declarations and refreshes item, recipe and technology relationships. During `DataUpdates` and `DataFinalFixes`, edit objects already in LDB. The second pass refreshes dependencies and derived tables before calculators and other readers run in `DataPostLoad`.
+Declare content in `CreateProtos`. The first pass resolves forward references, inserts accepted declarations and refreshes item, recipe and technology relationships. During `ModifyProtos` and `FinalizeProtos`, edit objects already in LDB. The second pass refreshes dependencies and derived tables before calculators and other readers run in `OnProtosLoaded`.
 
 ```csharp
-mod.Data(data =>
+mod.CreateProtos(data =>
 {
     data.RegisterItem("machine", itemProto);
     data.RegisterRecipe("make-machine", recipeProto);
 });
-mod.DataUpdates(data => data.GetItem("machine").StackSize = 50);
-mod.DataFinalFixes(data => data.GetRecipe("make-machine").GridIndex = data.GetItem("machine").GridIndex);
-mod.DataPostLoad(data => { _ = data.Recipes; });
+mod.ModifyProtos(data => data.GetItem("machine").StackSize = 50);
+mod.FinalizeProtos(data => data.GetRecipe("make-machine").GridIndex = data.GetItem("machine").GridIndex);
+mod.OnProtosLoaded(data => { _ = data.Recipes; });
 ```
 
 Register callbacks before the requested phase starts. Dependencies take precedence, followed by lower priority values and then registration order. Each writable context expires when its callback returns. A rejected registration throws before allocating an ID or adding work. An unhandled exception ends that callback and the dispatcher continues with the next one. Direct writes to native fields remain the author's responsibility.
 
-## Register during startup
+## Resolve IDs
 
-Before dispatch, `mod.GetData()` lets you obtain a Data ID immediately. Use the supplied context once callbacks start.
-
-```csharp
-var data = mod.GetData();
-data.RegisterItem("machine", itemProto);
-data.RegisterTech("automation", techProto);
-data.RegisterRecipe("make-machine", recipeProto);
-```
+Register the callback in `Awake`. Obtain IDs inside `CreateProtos` and query final values in `OnProtosLoaded`.
 
 In a phase, `data.TryGetItemId("part", out var id)` uses the bound owner. Outside phases use `ProtoIds.TryGetItemId("other.mod:part", out var id)` for another mod. `ProtoIds.TryGetRecipeId`, `TryGetTechId` and `TryGetId` follow the same convention. `ProtoIds.TryGetStableKey` returns the qualified key for a runtime ID.
 
@@ -55,7 +48,7 @@ DSPCore compares snapshots during connection and loading. Use the table supplied
 Building rules recover the saved item ID through its primary key or a declared alias. `savedModelIndex` starts the old range. Each variant maps by offset over the length of the current model range. A matching building rule takes precedence over global model mappings even when the model ID stays the same. Activated rules that map a pair to the same target apply once. Conflicting targets or an old range outside 1–2047 block the load.
 
 ```csharp
-mod.Data(data =>
+mod.CreateProtos(data =>
 {
     data.RegisterItem(new ProtoStableId("example-machine", preferredId: 9501), itemProto);
     mod.RegisterBuildBarItem(3, itemProto);
@@ -68,13 +61,7 @@ If a stable key was renamed in a newer version, pass the old key as an alias:
 var identity = new ProtoStableId("example-machine-v2", 9501, new[] { "example-machine" });
 ```
 
-Direct entries also support stable identity:
-
-```csharp
-mod.GetData().RegisterRecipe(new ProtoStableId("example-machine-recipe", 9502), recipeProto);
-```
-
-Registrations without a stable identity still use the supplied `Proto.ID`. If they duplicate existing LDB data or another registration in the `Data` phase, DSPCore treats that as a registration error instead of silently replacing existing content. Edit the existing object in `DataUpdates` / `DataFinalFixes`.
+Registrations without a stable identity still use the supplied `Proto.ID`. If they duplicate existing LDB data or another registration in the `CreateProtos` phase, DSPCore treats that as a registration error instead of silently replacing existing content. Edit the existing object in `ModifyProtos` / `FinalizeProtos`.
 
 For each type and ID in a phase, the first valid declaration wins. An entry that fails validation before insertion is excluded from LDB, later phase lookups and registered-proto preload without blocking valid neighbors. Changing an assigned ID invalidates the registration. DSPCore drops the key, aliases and all reserved variants from live lookup and restores any historical mapping. Validation cannot undo in-place edits to objects already in LDB.
 
@@ -106,21 +93,21 @@ itemProto.GridIndex = TabSlot.Vanilla(1).GridIndex(row: 2, index: 3);
 
 ## Capability: Choose A Data Phase
 
-- `CoreDataPhase.Data` / `mod.Data(...)`: initial declarations, suitable for new protos and base fields.
-- `CoreDataPhase.DataUpdates` / `mod.DataUpdates(...)`: cross-mod data updates, suitable for changes that depend on other declarations.
-- `CoreDataPhase.DataFinalFixes` / `mod.DataFinalFixes(...)`: final fixes before derived caches are rebuilt.
-- `CoreDataPhase.PostLoad` / `mod.DataPostLoad(...)` provides read-only access. Managed registration stays closed afterwards.
+- `CoreDataPhase.Data` / `mod.CreateProtos(...)`: initial declarations, suitable for new protos and base fields.
+- `CoreDataPhase.DataUpdates` / `mod.ModifyProtos(...)`: cross-mod data updates, suitable for changes that depend on other declarations.
+- `CoreDataPhase.DataFinalFixes` / `mod.FinalizeProtos(...)`: final fixes before derived caches are rebuilt.
+- `CoreDataPhase.PostLoad` / `mod.OnProtosLoaded(...)` provides read-only access. Managed registration stays closed afterwards.
 
-Do not put everything into `DataFinalFixes`. Use it only for work that truly depends on earlier declarations being complete.
+Do not put everything into `FinalizeProtos`. Use it only for work that truly depends on earlier declarations being complete.
 
 ## What DSPCore Does After The Call
 
-- Startup only records data phase callbacks and direct registrations; it does not write LDB immediately.
+- Startup only records proto phase callbacks; it does not write LDB immediately.
 - When runtime enters a phase, it first runs callbacks in dependency order, breaking ties by priority and then registration order.
-- Author declarations are committed in `Data`.
+- Author declarations are committed in `CreateProtos`.
 - Registrations with `ProtoStableId` resolve the final runtime int ID before insertion: existing mapping first, then aliases, then preferred int, then custom ID allocation.
 - Runtime then reads registrations by phase and groups them by concrete Proto type before writing them to the matching LDB `ProtoSet`.
-- The `Data` phase no longer allows duplicate int IDs without a stable identity to silently replace existing content; those conflicts are recorded as structured exceptions in Errors and logs.
+- The `CreateProtos` phase no longer allows duplicate int IDs without a stable identity to silently replace existing content; those conflicts are recorded as structured exceptions in Errors and logs.
 - If no matching LDB `ProtoSet` is found, that group is skipped and logged.
 - Each phase is applied only once, so repeated runtime triggers do not reinsert the same phase.
 - After final fixes, DSPCore rebuilds LDB indices, item derived caches, model derived caches, recipe derived caches, custom recipe types, signal indices, and icon caches.

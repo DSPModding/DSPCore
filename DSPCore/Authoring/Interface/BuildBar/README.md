@@ -108,7 +108,7 @@ bool replaced = mod.BindBuildBar(
 
 ## 这个模块不负责什么
 
-- 不创建 `ItemProto`、配方、图标或本地化；这些属于 `mod.Data(...)`、Icons 和 Resources。
+- 不创建 `ItemProto`、配方、图标或本地化；这些属于 `mod.CreateProtos(...)`、Icons 和 Resources。
 - 不决定物品是否解锁；扩展按钮会按原版历史解锁状态和沙盒即时物品状态设置可点击性。
 - 不接管 RebindBuildBar 的重绑 UI、快捷键或后续配置写回；DSPCore 只把已有 `CustomBarBind.cfg` 配置导入自己的玩家覆盖层。后续玩家改动由 DSPCore 的建造栏热键交互写入 `.dspcore` 存档。
 - `row = 1` 受原版 `UIBuildMenu.protos` 尺寸限制，支持 `category` 1–15 与 `index` 1–12；扩展行支持 `row` 2–64、`category` 1–9 与 `index` 1–12。超出范围会在注册、玩家覆盖、建造栏投射和存档块读取时按同一上限拒绝。

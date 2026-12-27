@@ -7,7 +7,7 @@ public static class TechAuthoringExample
 {
     public static System.IDisposable Register(ModContext mod, TechProto techProto)
     {
-        mod.Data(data =>
+        mod.CreateProtos(data =>
         {
             techProto.PreTechs = new[] { 1001 };
             data.RegisterTech("example.tech", techProto

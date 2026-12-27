@@ -6,7 +6,7 @@
 
 - 指引内容、触发条件、前后链路和本地化 key 已经由模组按 DSP 语义准备好。
 - 需要把指引注册到 DSPCore 的 ProtoPipeline。
-- 在 `mod.Data(...)` 回调内先声明引用的物品、配方和科技，再调用 `data.RegisterTutorial`。
+- 在 `mod.CreateProtos(...)` 回调内先声明引用的物品、配方和科技，再调用 `data.RegisterTutorial`。
 
 ## 关键参数
 
@@ -15,7 +15,7 @@
 
 ## 运行时前提
 
-新指引必须在 `Data` 结束前登记。`RegisterTutorial(...)` 只登记当前指引，不会自动填充指引内容或本地化文本。
+新指引必须在 `CreateProtos` 结束前登记。`RegisterTutorial(...)` 只登记当前指引，不会自动填充指引内容或本地化文本。
 
 ## 常见误用
 

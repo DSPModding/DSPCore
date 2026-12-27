@@ -49,7 +49,7 @@ internal static partial class Program
 
     private static void StableBuilderDeclarations()
     {
-        var data = DspCore.Bind("mod", ModKind.Standard).GetData();
+        var data = DspCore.Bind("mod", ModKind.Standard).TestPhase();
         int id = 10;
         foreach (var (type, expected) in new[] { (EItemType.Unknown, EItemType.Production),
             (EItemType.Logistics, EItemType.Logistics), (EItemType.Defense, EItemType.Defense),
@@ -78,7 +78,7 @@ internal static partial class Program
 
     private static void CargoColorProjection()
     {
-        var data = DspCore.Bind("mod", ModKind.Standard).GetData();
+        var data = DspCore.Bind("mod", ModKind.Standard).TestPhase();
         var face = new Color(0.1f, 0.2f, 0.3f, 0.4f);
         var side = new Color(0.5f, 0.6f, 0.7f, 0.8f);
         var fixedItem = data.CreateItem(new ProtoStableId("cargo", 11999), EItemType.Material, 1, "cargo.png", "cargo", 0).CargoColors(face, side).Proto;

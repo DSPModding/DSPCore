@@ -19,13 +19,9 @@
 5. 测试只复述自己刚赋过的值（如 `item.Name == item.name`），或把假桩/IL 通过冒充实机、混装与性能验证。
 6. 在最短示例里残留不影响结果的冗余调用（如独立资源 DLL 示例里多写目录设置）：若删掉示例中的某行不改变该场景的游戏结果，这行就不应留在最短示例里。
 
-## 三、审阅台闭环与公开 API 变更纪律
+## 三、审阅台与公开 API 变更
 
-用户在 [docs/review/index.html](review/index.html) 通过「选片段打分（可选备注）→ 审查拟改示例 → 点击批准」把关接口设计，严格按以下顺序流转：
-
-1. **只打分不替用户删项**：用户提交打分项后，AI 自行排查问题根因，写入 [docs/review/review-items.json](review/review-items.json)（不得私自删除用户的历史审阅项）。
-2. **先改拟改示例，不先改正式代码**：针对打分项先在审阅台给出拟改示例（`status: "proposed"`，`proposalCode` / `proposalSummary`）并刷新网页供用户对照原片段审阅；未经用户在网页点击「批准」前，不直接改动 `DSPCore/` 正式公开 API 代码。
-3. **网页批准后再落地正式代码**：收到用户在网页点「批准」的项后，按批准的方案修改正式代码、示例、文档与测试，通过双配置构建与 `verify-public-api.ps1` 后，在 `review-items.json` 中将该项标为 `implemented`（保留记录供追溯）。
+用户直接在对话中粘贴问题或代码片段，公开 API 方案也在对话中确认。审阅台只供浏览与复制，无需本地服务。每次改动都要刷新页面，检查内嵌示例并通过双配置校验。
 
 新增、删除或修改公开 API 前，同样核对半页契约（写明现有调用卡在哪一步及破坏哪些旧调用；已获批同一契约直接沿用）：
 
@@ -43,7 +39,7 @@
    - ① 小型内容模组（避开照抄入门示例：改外观、原版+自定义双加工类别、借原版科技图标建分页、双语）；
    - ② 分馏式功能模组（`BuildingType.Other` 窗、搜索分页、存档、蓝图与 `ApplyPrebuild`、拆建重建、焦点隔离）；
    - ③ 双盲双模组组合（两独立 AI 同用 `gear`/`production`/`machine`/`settings`，换序重排读档/卸载/真冲突）；
-   - ④ 计算器只读模组（`DataPostLoad`、全量配方/机器/特殊过程/增产加速/耗电与 `Production.Version` 刷新）；
+   - ④ 计算器只读模组（`OnProtosLoaded`、全量配方/机器/特殊过程/增产加速/耗电与 `Production.Version` 刷新）；
    - ⑤ C# 代码 vs 编辑器 JSON 一致性与错误字段诊断；
    - ⑥ 联机守恒（扣本机 10 铁块改建筑模式，同步全员与迟加入，拒绝不丢物、断线重连、未加载星球）。
 5. **版本兼容**：分别守护源码兼容、已编译 DLL 二进制兼容、存档、私有数据、联机协议与编辑器文件格式；改动公开接口、挂点或测试覆盖后同步更新 [docs/review/modules.json](review/modules.json) 并运行 `verify-public-api.ps1 -Configuration Release -UpdateReview` 刷新单文件 [index.html](review/index.html)，再通过双配置校验。

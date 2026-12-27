@@ -39,11 +39,11 @@ After a manual install, check for `BepInEx/patchers/DSPCore.Preloader.dll` and `
 ### More player features
 
 - **Dedicated Mod New-Game Settings Sub-Page**: When installed mods register new-game options, galaxy creation adds a single **Mod Start Options → Mod Options >>** entry row below sandbox mode; clicking it opens a scrollable full-screen sub-page grouped by mod display name, with `Esc` returning cleanly to galaxy creation.
-- **Dynamic Icon Atlas Expansion**: When combined mods exceed the vanilla `25×25` (625-slot) `IconSet` limit, DSPCore dynamically expands the atlas to `32×32` / `40×40` / `50×50` / `64×64` (up to 4,096 slots) and patches 3D world shaders at runtime to eliminate atlas overflow warnings.
+- **Dynamic icon atlas** The smallest square that fits all unique icons plus empty slot 0 is requested at creation, from 25×25 to 64×64 (4,095 usable icons). Expansion requires compatible D3D11 shaders.
 - **Multi-row build bar** supports additional rows. When no DSPCore BuildBar save exists yet, row-1 slots are imported once from `RebindBuildBar`'s `CustomBarBind.cfg`.
 - **Vanilla achievements** are enabled by default. Mods can disable them locally and on the platform together. Locked entries show the source and reason. Milky Way and leaderboard uploads have a separate switch.
 - Choose how installed mods' stack and proliferator bonuses combine in the vanilla Options window's DSPCore tab. The choice applies immediately.
-- **Player-Sortable Translation Fallback Order & Overrides**: Reorder missing-key fallback priority live inside **Mod Settings → DSPCore** (current game language always comes first; freely reorder `Mod Native Language`, all 8 official languages, and `Raw Key (Stop Fallback)` with Up/Down buttons). You can also override any translation key via `BepInEx/config/DSPCore/Locales/locale-<language>.tsv` (`key<Tab>text` per line).
+- **Translations and local overrides** Missing text displays its key. Override individual entries for a language in `BepInEx/config/DSPCore/Locales/locale-<language>.tsv` with a key, a tab and the translation on each line.
 
 ### Config & Save Files
 
@@ -71,7 +71,7 @@ The player ZIP includes the runtime, XML and offline editor. The `plugins/DSPCor
 
 To build this example, copy [zh-CN/Vanilla.cs](Templates/Vanilla/zh-CN/Vanilla.cs) alongside it. For your own mod, pick one of the [eight localized templates](Templates/Vanilla/). Each contains the same item, recipe and tech IDs. For example, English uses `Vanilla.Item.IronOre` and `Vanilla.Tech.MechaCore_1`. The suffix identifies the starting level. These constants are internal to your project.
 
-| Task | Call inside `mod.Data` | Defaults and overrides |
+| Task | Call inside `mod.CreateProtos` | Defaults and overrides |
 | --- | --- | --- |
 | Add an item | `data.CreateItem(key, type, stackSize, iconPath, iconTag, gridIndex)` | The stable key doubles as the name key. Use `.Name(...)` to override it. Text icons use 1–6 ASCII letters or digits. |
 | Add an internal item | `data.CreateHiddenItem(key, type, stackSize)` | Hidden from the grid. The icon and text tag are optional. |
@@ -108,9 +108,11 @@ using DSPCore;
 [BepInDependency(DSPCorePlugin.PluginGuid)]
 public sealed class QuantumModPlugin : BaseUnityPlugin
 {
+    private static ModContext mod = null!;
+
     private void Awake()
     {
-        var mod = DspCore.Bind(this);
+        mod = DspCore.Bind(this);
         var settings = mod.OptionsSection("General").ShowInSettings();
         var speedMul = settings.BindIntRange("SpeedMultiplier", 4, (1, 10), "Speed multiplier");
         Logger.LogInfo(speedMul.Value);
@@ -121,23 +123,22 @@ public sealed class QuantumModPlugin : BaseUnityPlugin
 Add the following calls to `Awake()` as needed. The `Assets/quantum/` icons in the next section use this mount and require a companion `QuantumMod.Resource.dll`. See the [new game example](DSPCore/Authoring/Interface/NewGame/Examples/NewGameOptionsExample.cs) for start options.
 
 ```csharp
-mod.UseResourceAssembly("QuantumMod.Resource.dll");
-mod.Resources.MountResourceAssembly("QuantumMod.Resource.Sprites", "Assets/quantum/");
-mod.Localization.SetDefaultLanguage("en-US");
-mod.Localization.Load("QuantumMod.Resource.Locale");
+var resources = mod.Resources.FromAssembly("QuantumMod.Resource.dll");
+resources.Mount("QuantumMod.Resource.Sprites", "Assets/quantum/");
+mod.Localization.Load(resources, "Locale");
 mod.SetDisplayName("mod.quantum.title");
 ```
 
 ### 2. Adding Items, Buildings, Recipes & Techs with Fluent Builders
 
-Register these callbacks in `Awake()`. Declare new content in `Data`. After initialization, edit existing protos in `DataUpdates` and finish corrections in `DataFinalFixes`. Read the rebuilt results in `DataPostLoad`. Within each phase, `After` and `Before` determine eligibility. Ready callbacks run in ascending `Priority` order, with ties in registration order. Finish writes inside the active callback.
+Register these callbacks in `Awake()`. Declare new content in `CreateProtos`. After initialization, edit existing protos in `ModifyProtos` and finish corrections in `FinalizeProtos`. Read the rebuilt results in `OnProtosLoaded`. Within each phase, `After` and `Before` determine eligibility. Ready callbacks run in ascending `Priority` order, with ties in registration order. Finish writes inside the active callback.
 
 ```csharp
 // Custom tab (title key + virtual icon path or file)
 TabSlot tab = mod.RegisterTab("quantum", "tab.quantum.title", "Assets/quantum/tab");
 
-// Data phase: string stable keys, automatic safe IDs (< 12000), model cloning, and symbolic refs
-mod.Data(data =>
+// CreateProtos phase: string stable keys, automatic safe IDs (< 12000), model cloning, and symbolic refs
+mod.CreateProtos(data =>
 {
     var chip = data.CreateItem("quantum-chip", EItemType.Component, 200,
         "Assets/quantum/chip", "qchip", tab.GridIndex(1, 1))
@@ -163,17 +164,17 @@ mod.Data(data =>
 
 ### 3. Zero-Reference Cross-Mod Integration
 
-For optional integration, look up the other mod’s item in `DataUpdates`. A loaded plugin does not guarantee the item exists. Required lookups use `GetItem`, which throws on a missing reference.
+For optional integration, look up the other mod’s item in `ModifyProtos`. A loaded plugin does not guarantee the item exists. Required lookups use `GetItem`, which throws on a missing reference.
 
 ```csharp
-mod.DataUpdates(data =>
+mod.ModifyProtos(data =>
 {
     if (data.TryGetItem("com.example.quantum:quantum-chip", out var chip))
         chip.StackSize = 300;
-}, o => o.After("com.example.quantum"));
+}).After("com.example.quantum");
 ```
 
-For a required ingredient, use `new ItemAmount("com.example.quantum:quantum-chip", 2)` in your own `Data` recipe. For shared commands and events, see [Interop](DSPCore/Authoring/Foundation/Interop/README-EN.md). Keep subscription handles and dispose them on unload.
+For a required ingredient, use `new ItemAmount("com.example.quantum:quantum-chip", 2)` in your own `CreateProtos` recipe. For shared commands and events, see [Interop](DSPCore/Authoring/Foundation/Interop/README-EN.md). Keep subscription handles and dispose them on unload.
 
 ### 4. Game Saves, Entity Components & Blueprint Blocks
 
@@ -222,7 +223,7 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 
 | Capability | Recommended Entry Points | Overview | Docs |
 | --- | --- | --- | --- |
-| Core & Lifecycle | `DspCore.Bind(this)` / `mod.DataPostLoad` / `Lifecycle` / `mod.Patch` | Scoped `ModContext`, setup after prototype loading, lifecycle/save hooks, conditional patch platform | [Core](DSPCore/Authoring/Foundation/Core/README-EN.md) |
+| Core & Lifecycle | `DspCore.Bind(this)` / `mod.OnProtosLoaded` / `Lifecycle` / `mod.Patch` | Scoped `ModContext`, setup after prototype loading, lifecycle/save hooks, conditional patch platform | [Core](DSPCore/Authoring/Foundation/Core/README-EN.md) |
 | Cross-Mod Interop | `mod.RegisterCommand` / `Interop.TryInvoke` / `mod.Subscribe` / `mod.Publish` / `mod.PublishService` | Zero-DLL-reference service registry, named RPC commands, and lock-free isolated event bus | [Interop](DSPCore/Authoring/Foundation/Interop/README-EN.md) |
 | Resources & Localization | `mod.Resources` / `mod.Localization` / `ModResources.Translate` | Resource roots, virtual icon mounts, bilingual localization, and player TSV overrides | [Resources](DSPCore/Authoring/Foundation/Resources/README-EN.md) |
 | Diagnostics | `mod.Warn(...)` / `mod.Error(...)` | Post-`VFPreload` author declaration checks (IDs, GridIndex, tab icons, options, language pairs) | [Diagnostics](DSPCore/Authoring/Foundation/Diagnostics/README-EN.md) |
@@ -235,7 +236,7 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 | Capability | Recommended Entry Points | Overview | Docs |
 | --- | --- | --- | --- |
 | Fluent Builders | `data.CreateItem` / `CloneItem` / `CloneBuilding` / `CreateRecipe` / `CreateTech` | String stable IDs, deferred symbolic resolution, building+model cloning, automatic derived cache rebuilds | [Builders](DSPCore/Authoring/Content/Builders/README-EN.md) |
-| Data phases | `mod.Data` / `mod.DataUpdates` / `mod.DataFinalFixes` / `mod.DataPostLoad` | Declare, edit, finalize and read | [DataPhases](DSPCore/Authoring/Content/DataPhases/README-EN.md) |
+| Data phases | `mod.CreateProtos` / `mod.ModifyProtos` / `mod.FinalizeProtos` / `mod.OnProtosLoaded` | Declare, edit, finalize and read | [DataPhases](DSPCore/Authoring/Content/DataPhases/README-EN.md) |
 | Content files | `mod.ImportContentFile` / `mod.ImportEmbeddedContent` | Load editor JSON from the mod directory or assembly | [Content](DSPCore/Authoring/Content/DataPhases/README-EN.md) |
 | Custom Veins & Planet Themes | `mod.CreateVein` / `mod.ModifyPlanetTheme` / `theme.SetVeinDistribution` | Stable IDs in 15..63, required normal or rare category, automatic tinting and independent distributions | [Veins](DSPCore/Authoring/Content/Veins/README-EN.md) / [PlanetThemes](DSPCore/Authoring/Content/PlanetThemes/README-EN.md) |
 | Proto Access | `data.GetItem` / `GetRecipe` / `GetTech` / `TryGetItemId` | Phase-aware lookup and mutation by integer ID or cross-mod `"modGuid:key"` | [ProtoAccess](DSPCore/Authoring/Content/ProtoAccess/README-EN.md) |
@@ -244,7 +245,7 @@ All author-facing APIs live in `namespace DSPCore;`. Every capability directory 
 | Research matrices | `mod.RegisterMatrix(itemId, color)` / `Matrices.TryGetIndex` | Register an existing item as a lab matrix. Keep registration order stable for saved inventories. | [Matrices](DSPCore/Authoring/Content/Matrices/README-EN.md) |
 | Game Enums | `mod.RegisterRecipeType` / `mod.RegisterItemType`, `SetCustomItemType` | Cross-planet-safe custom recipe type filtering and reserved custom item type slot | [GameEnums](DSPCore/Authoring/Content/GameEnums/README-EN.md) |
 | Models & Prefabs | `data.CloneModel(...)`, `data.RecolorModel(...)`, `data.ImportModel(...)` | Deep-cloned `ModelProto`/`PrefabDesc` array fields with `modelArray` and `PrefabDescByModelIndex` rebuild | [Models](DSPCore/Authoring/Content/Models/README-EN.md) |
-| Icons | `mod.Resources.MountResourceAssembly` / `mod.Resources.MountAssetBundle` / `mod.Resources.MountIconDirectory` | Virtual paths for resource DLLs, AssetBundles, and PNG directories, plus direct icon binding from builders | [Icons](DSPCore/Authoring/Content/Icons/README-EN.md) |
+| Icons | `mod.Resources.FromAssembly` / `FromAssetBundle` / `FromDirectory` → `source.Path` / `source.Mount` | Virtual paths for resource DLLs, AssetBundles, and PNG directories, plus direct icon binding from builders | [Icons](DSPCore/Authoring/Content/Icons/README-EN.md) |
 
 ### Simulation
 
@@ -292,7 +293,7 @@ During the transition period, players can keep legacy libraries enabled alongsid
 | Legacy Library | Runtime Coexistence | Recommended DSPCore API |
 | --- | --- | --- |
 | `CommonAPI` | [Routes supported tabs, keys and translations](DSPCore/Compatibility/Takeover/README-EN.md) while keeping original IDs and objects | `ModContext`, `Builders`, `Tabs`, `KeyBinds`, `GameEnums`, `Components`, `mod.OnFactoryTick` |
-| `LDBTool` | Routes eligible prototype groups and edits, leaving conflicting groups to LDBTool | `mod.Data` / `mod.DataUpdates` / `mod.DataFinalFixes` & fluent builders |
+| `LDBTool` | Routes eligible prototype groups and edits, leaving conflicting groups to LDBTool | `mod.CreateProtos` / `mod.ModifyProtos` / `mod.FinalizeProtos` & fluent builders |
 | `DSPModSave` | Separate `.dspcore` sidecar plus bridging for legacy `.moddsv` migration imports | `mod.Save.Register(Load, Save)` |
 | `BuildBarTool` | `UIBuildMenu.StaticLoad` patch runs after `BuildBarTool` while preserving author defaults and player overrides | `mod.RegisterBuildBarItem` / `ItemProtoBuilder.BuildBar` |
 | `RebindBuildBar` | Imports row-1 `BuildBarBinds` from `CustomBarBind.cfg` when no DSPCore BuildBar save exists; does not take over its UI | Players can use DSPCore's built-in build-bar hotkeys directly |

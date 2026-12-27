@@ -38,16 +38,6 @@ public sealed class ModLocalization
     /// </summary>
     public string OwnerModGuid => mod.Guid;
 
-    /// <summary>
-    /// 显式声明当前模组的原生默认语言，供玩家翻译回退顺序中的「模组原生语言」槽位使用。
-    /// Explicitly declares this mod's native default language for the "mod" slot in the player's translation fallback order.
-    /// </summary>
-    public ModLocalization SetDefaultLanguage(string language)
-    {
-        DspCore.Resources.RegisterModDefaultLanguage(mod.Guid, language);
-        return this;
-    }
-
     /// <summary>按嵌入资源前缀或本地目录加载各语言文件，也可指定单个双层 JSON 文件或资源名。Loads per-language JSON by embedded prefix or directory, or a single two-level JSON file or manifest resource.</summary>
     public ModLocalization Load(string source)
     {
@@ -66,14 +56,30 @@ public sealed class ModLocalization
         return Report(LoadEmbeddedByLanguage(ResourcePaths.ManifestPrefix(source)));
     }
 
+    /// <summary>从独立来源加载双层 JSON 文件或按语言分开的目录。Loads one two-level JSON table or a folder of language files from a resource source.</summary>
+    public ModLocalization Load(ResourceSource source, string path)
+    {
+        if (source == null) throw new ArgumentNullException(nameof(source));
+        return Report(TranslationTableLoader.LoadSource(source, source.Relative(path), mod.Guid));
+    }
+
     /// <summary>按词条键和语言码加载内存词表，将校验问题写入模组诊断。Loads a table keyed by text key then language code and reports validation issues under this mod.</summary>
     public ModLocalization LoadTable<TTranslations>(IEnumerable<KeyValuePair<string, TTranslations>> table)
-        where TTranslations : IReadOnlyDictionary<string, string> => Report(LoadTable(table, fallback: null));
+        where TTranslations : IReadOnlyDictionary<string, string> => Report(LoadTable(table, requiredLanguages: null));
 
-    /// <summary>设置一个词条在指定语言下的译文。Sets the translation of one key in the given language.</summary>
-    public ModLocalization SetText(string key, string language, string value)
+    /// <summary>按语言名添加一个词条，未提供或空白的译文保留原值。Adds one key with named translations, preserving existing text for omitted or blank languages.</summary>
+    public ModLocalization Add(string key, string? en = null, string? zh = null, string? ja = null, string? fr = null,
+        string? de = null, string? ko = null, string? es = null, string? ru = null)
     {
-        mod.Resources.Text(key, language, value);
+        if (string.IsNullOrWhiteSpace(key)) throw new ArgumentException("A translation key is required.", nameof(key));
+        if (en != null) mod.Resources.Text(key, "en-US", en);
+        if (zh != null) mod.Resources.Text(key, "zh-CN", zh);
+        if (ja != null) mod.Resources.Text(key, "ja-JA", ja);
+        if (fr != null) mod.Resources.Text(key, "fr-FR", fr);
+        if (de != null) mod.Resources.Text(key, "de-DE", de);
+        if (ko != null) mod.Resources.Text(key, "ko-KO", ko);
+        if (es != null) mod.Resources.Text(key, "es-ES", es);
+        if (ru != null) mod.Resources.Text(key, "ru-RU", ru);
         return this;
     }
 
@@ -104,7 +110,6 @@ public sealed class ModLocalization
     internal TranslationTableReport LoadResourceAssemblyByLanguage(
         string dllPathOrFileName,
         string resourcePrefix,
-        string? defaultLanguage = null,
         IEnumerable<string>? requiredLanguages = null)
     {
         return TranslationTableLoader.LoadResourceAssemblyByLanguageCore(
@@ -112,7 +117,6 @@ public sealed class ModLocalization
             resourcePrefix,
             mod.Assembly,
             mod.RootPath,
-            defaultLanguage,
             requiredLanguages,
             mod.Guid);
     }
@@ -124,13 +128,11 @@ public sealed class ModLocalization
     internal TranslationTableReport LoadEmbeddedByLanguage(
         string resourcePrefix,
         Assembly? assembly = null,
-        string? defaultLanguage = null,
         IEnumerable<string>? requiredLanguages = null)
     {
         return TranslationTableLoader.LoadEmbeddedByLanguageCore(
             resourcePrefix,
             assembly ?? mod.ResourceAssembly,
-            defaultLanguage,
             requiredLanguages,
             mod.Guid);
     }
@@ -141,7 +143,6 @@ public sealed class ModLocalization
     /// </summary>
     internal TranslationTableReport LoadDirectoryByLanguage(
         string directoryPath,
-        string? defaultLanguage = null,
         IEnumerable<string>? requiredLanguages = null)
     {
         string resolved = directoryPath;
@@ -150,24 +151,24 @@ public sealed class ModLocalization
             resolved = Path.Combine(mod.RootPath, directoryPath);
         }
 
-        return TranslationTableLoader.LoadDirectoryByLanguageCore(resolved, defaultLanguage, requiredLanguages, mod.Guid);
+        return TranslationTableLoader.LoadDirectoryByLanguageCore(resolved, requiredLanguages, mod.Guid);
     }
 
     /// <summary>
     /// 从模组程序集的嵌入资源加载两层级 JSON 翻译表并登记，返回统计与问题明细。
     /// Loads a two-level JSON translation table from an embedded resource of the mod assembly, registers it, and returns statistics and issues.
     /// </summary>
-    internal TranslationTableReport LoadEmbedded(string resourceName, Assembly? assembly = null, string? fallback = null,
+    internal TranslationTableReport LoadEmbedded(string resourceName, Assembly? assembly = null,
         IEnumerable<string>? requiredLanguages = null)
     {
-        return TranslationTableLoader.LoadEmbeddedCore(resourceName, assembly ?? mod.ResourceAssembly, fallback, requiredLanguages, mod.Guid);
+        return TranslationTableLoader.LoadEmbeddedCore(resourceName, assembly ?? mod.ResourceAssembly, requiredLanguages, mod.Guid);
     }
 
     /// <summary>
     /// 从翻译文件读取两层级 JSON 翻译表并登记；相对路径按模组资源根解析。
     /// Loads a two-level JSON translation table from a file and registers it; relative paths resolve against the mod asset root.
     /// </summary>
-    internal TranslationTableReport LoadFile(string path, string? fallback = null, IEnumerable<string>? requiredLanguages = null)
+    internal TranslationTableReport LoadFile(string path, IEnumerable<string>? requiredLanguages = null)
     {
         string resolved = path;
         if (!string.IsNullOrWhiteSpace(path) && !Path.IsPathRooted(path) && !string.IsNullOrWhiteSpace(mod.RootPath))
@@ -175,7 +176,7 @@ public sealed class ModLocalization
             resolved = Path.Combine(mod.RootPath, path);
         }
 
-        return TranslationTableLoader.LoadFileCore(resolved, fallback, requiredLanguages, mod.Guid);
+        return TranslationTableLoader.LoadFileCore(resolved, requiredLanguages, mod.Guid);
     }
 
     /// <summary>
@@ -183,9 +184,9 @@ public sealed class ModLocalization
     /// Loads a two-level translation table from an in-memory dictionary, registers it, and returns statistics and issues.
     /// </summary>
     internal TranslationTableReport LoadTable<TTranslations>(IEnumerable<KeyValuePair<string, TTranslations>> table,
-        string? fallback = null, IEnumerable<string>? requiredLanguages = null, string? source = null)
+        IEnumerable<string>? requiredLanguages = null, string? source = null)
         where TTranslations : IReadOnlyDictionary<string, string>
     {
-        return TranslationTableLoader.LoadTableCore(table, fallback, requiredLanguages, mod.Guid, source);
+        return TranslationTableLoader.LoadTableCore(table, requiredLanguages, mod.Guid, source);
     }
 }

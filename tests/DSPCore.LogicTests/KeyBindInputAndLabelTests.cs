@@ -98,7 +98,11 @@ internal static partial class Program
             loadSettings.Invoke(null, null);
             Localization.currentStrings[slot] = string.Empty;
             LocalizationRuntime.ApplyLanguage(0);
-            Equal("Late", Localization.currentStrings[slot], "unchanged names index retains alias ownership after failed settings reload");
+            Equal("late.label", Localization.currentStrings[slot], "reload keeps the source key when only English is available");
+            Localization.currentStrings[Localization.namesIndexer["late.label"]] = "新标签";
+            LocalizationRuntime.ApplyLanguage(0);
+            Equal("新标签", Localization.currentStrings[slot], "external Chinese translation refreshes the alias after reload");
+            Equal("Custom", Localization.strings[1][slot], "English player override survives the Chinese edit");
             Localization.namesIndexer = new() { ["late.label"] = 0 };
             Localization.strings = [["原版"], ["Original"]];
             Localization.floats = [[1f], [2f]];

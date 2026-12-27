@@ -151,7 +151,9 @@ function Check-Type($type) {
             'SetDisplayName')) {
             $errors.Add("Use an extension in the owning capability: $method")
         }
+        # OnProtosLoaded queues a one-time phase callback, just like CreateProtos.
         if ($type.Name -in @('Lifecycle','ModExtensions','Multiplayer') -and $method.Name -match '^On[A-Z]' -and
+            !($type.Name -eq 'ModExtensions' -and $method.Name -eq 'OnProtosLoaded') -and
             $method.ReturnType.FullName -ne 'System.IDisposable') { $errors.Add("Missing subscription handle: $method") }
         if ($type.Name -in @('OptionSection','OptionPage') -and $method.Name.StartsWith('Bind')) {
             $names = @($method.Parameters | ForEach-Object Name)
@@ -173,9 +175,9 @@ function Check-Type($type) {
 try {
     foreach ($type in $module.Types) { if ($type.IsPublic) { Check-Type $type } }
     if ($module.GetType('DSPCore.Vanilla')) { $errors.Add('Vanilla templates must stay out of DSPCore.dll') }
-    foreach ($spec in 'TechProtoBuilder Matrix HashNeeded IconFromEmbedded IconFromAssetBundle','ItemProtoBuilder IconFromEmbedded IconFromAssetBundle','RecipeProtoBuilder IconFromEmbedded IconFromAssetBundle','GameExtensions BindIcon BindEmbeddedIcon BindAssetBundleIcon','ModResources GetResources GetLocalizations ResourcePack','PatchConditions GetPluginRequirementReason','Options ExportValues ImportValues','ProtoIds GetSnapshot Resolve GetLegacyIds','NewGameOptionContext SetModTitle','UiWindow AddInputField',
+    foreach ($spec in 'ModLocalization SetDefaultLanguage SetText','TechProtoBuilder Matrix HashNeeded IconFromEmbedded IconFromAssetBundle','ItemProtoBuilder IconFromEmbedded IconFromAssetBundle','RecipeProtoBuilder IconFromEmbedded IconFromAssetBundle','GameExtensions BindIcon BindEmbeddedIcon BindAssetBundleIcon','ModResources UseResourceAssembly GetResources GetLocalizations ResourcePack','PatchConditions GetPluginRequirementReason','Options ExportValues ImportValues','ProtoIds GetSnapshot Resolve GetLegacyIds','NewGameOptionContext SetModTitle','UiWindow AddInputField',
         'UiPageLayout SetProgress','UiCornerComboBox UpdateLabelText','UiImageButton WithSelected',
-        'ModExtensions CreateVirtualStatSource CreatePacketSender CreateHostRelaySender CreateStateChangeSender CreatePlanetDataRequest CreateHostRequestStream DeliverPendingPlayerItems','ModResourcePack Root Icon IconFromEmbedded IconFromAssemblyFile IconFromAssetBundle ItemIcon RecipeIcon TechIcon TutorialIcon SignalIcon Text RegisterTranslations BindIconToProto BindEmbeddedIconToProto BindAssetBundleIconToProto') {
+        'ModExtensions Data DataUpdates DataFinalFixes DataPostLoad GetData CreateVirtualStatSource CreatePacketSender CreateHostRelaySender CreateStateChangeSender CreatePlanetDataRequest CreateHostRequestStream DeliverPendingPlayerItems','ModResourcePack MountResourceAssembly MountIconDirectory SetRootDirectory Root Icon IconFromEmbedded IconFromAssemblyFile IconFromAssetBundle ItemIcon RecipeIcon TechIcon TutorialIcon SignalIcon Text RegisterTranslations BindIconToProto BindEmbeddedIconToProto BindAssetBundleIconToProto') {
         $class, $retired = $spec.Split(' ')
         foreach ($method in $module.GetType("DSPCore.$class").Methods) {
             if ($method.IsPublic -and $method.Name -in $retired) { $errors.Add("Retired public member: $method") }
@@ -204,9 +206,10 @@ ErrorReport PatchDescriptor AchievementPolicyDeclaration InteropServiceInfo Inte
         if ($name -in $public.Name) { $errors.Add("Internal type exported: $name") }
     }
     foreach ($spec in 'Ui CheckBox Slider ComboBox InputField Button Text ProgressBar PagedList CardBrowser',
-        'SaveContext Register Remove OnProtoIdsRemapped ActivateLegacyProtoIds', 'GlobalDataContext Load Save', 'TabSlot TryGet Vanilla GridIndex', 'ProtoIds TryGetStableKey TryGetVeinId TryGetId', 'GridDsl Node Grid BuildLayout', 'ModContext get_Save get_GlobalData', 'ModExtensions TakeLocalItem TakeLocalItems GetOrAssignItemTypeRuntimeId GetOrAssignRecipeTypeRuntimeId RegisterBuildBarItem BindBuildBar RegisterInventoryDisplay RegisterAutoSync RegisterModSync RegisterPacket RegisterHostRelay RegisterPlanetData RegisterHostCommand RegisterStateChange RegisterSyncedValue',
-        'ModResources UseResourceAssembly Translate TryTranslate','ModResourcePack MountResourceAssembly MountAssetBundle MountIconDirectory AudioBank',
-        'ModLocalization Load SetDefaultLanguage LoadTable SetText SetTexts','Options OpenWindow ExportText ImportText') {
+        'SaveContext Register Remove OnProtoIdsRemapped ActivateLegacyProtoIds', 'GlobalDataContext Load Save', 'TabSlot TryGet Vanilla GridIndex', 'ProtoIds TryGetStableKey TryGetVeinId TryGetId', 'GridDsl Node Grid BuildLayout', 'ModContext get_Save get_GlobalData', 'DataPhaseOptions After Before Priority Purpose', 'ModExtensions TakeLocalItem TakeLocalItems GetOrAssignItemTypeRuntimeId GetOrAssignRecipeTypeRuntimeId RegisterBuildBarItem BindBuildBar RegisterInventoryDisplay RegisterAutoSync RegisterModSync RegisterPacket RegisterHostRelay RegisterPlanetData RegisterHostCommand RegisterStateChange RegisterSyncedValue',
+        'ModResources Translate TryTranslate','ResourceSource Path Load ReadBytes TryReadBytes Mount AudioBank',
+        'ModResourcePack FromAssembly FromAssetBundle FromDirectory MountAssetBundle AudioBank',
+        'ModLocalization Add Load LoadTable SetTexts','Options OpenWindow ExportText ImportText') {
         $class, $required = $spec.Split(' ')
         $methods = @($module.GetType("DSPCore.$class").Methods | Where-Object IsPublic)
         foreach ($name in $required) { if ($name -notin $methods.Name) { $errors.Add("Missing $class.$name") } }
@@ -219,6 +222,12 @@ ErrorReport PatchDescriptor AchievementPolicyDeclaration InteropServiceInfo Inte
     foreach ($type in 'SaveContext','DspCore','ModContext') {
         foreach ($method in $module.GetType("DSPCore.$type").Methods) {
             if ($method.IsPublic -and $method.Name -in 'SaveGlobal','RegisterAuto','get_GlobalSave') { $errors.Add("Retired save API: $method") }
+        }
+    }
+    foreach ($name in 'CreateProtos','ModifyProtos','FinalizeProtos','OnProtosLoaded') {
+        $entries = @($module.GetType('DSPCore.ModExtensions').Methods | Where-Object { $_.IsPublic -and $_.Name -eq $name })
+        if ($entries.Count -ne 1 -or $entries[0].Parameters.Count -ne 2 -or $entries[0].ReturnType.FullName -ne 'DSPCore.DataPhaseOptions') {
+            $errors.Add("Expected a single callback registration returning its options: $name")
         }
     }
     $bar = @($module.GetType('DSPCore.ModExtensions').Methods | Where-Object { $_.IsPublic -and $_.Name -eq 'BindBuildBar' })

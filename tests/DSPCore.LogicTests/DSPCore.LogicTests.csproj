@@ -68,7 +68,6 @@
     <Compile Include="..\..\DSPCore\Authoring\Interface\UI\Theme\NavRowHoverTint.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\Translation*.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\ModContextLocalization.cs" Link="Linked\%(Filename)%(Extension)" />
-    <Compile Include="..\..\DSPCore\Systems\Foundation\ResourceLoading\LocalizationFallbackPolicy.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Foundation\Lifecycle\ModDisplayNameRegistry.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Interface\NewGame\NewGameRuntime.cs" Link="Linked\%(Filename)%(Extension)" />
     <Compile Include="..\..\DSPCore\Systems\Interface\RecipeSurfaces\MultiProductLayout.cs" Link="Linked\%(Filename)%(Extension)" />
@@ -208,6 +207,7 @@
     <Compile Include="..\..\DSPCore\Authoring\Content\Items\Api\ItemProtoAuthoringExtensions.cs" Link="Linked\ItemProtoAuthoringExtensions.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\ModResources.cs" Link="Linked\ModResources.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\ModResourcePack.cs" Link="Linked\ModResourcePack.cs" />
+    <Compile Include="..\..\DSPCore\Authoring\Foundation\Resources\Api\ResourceSource.cs" Link="Linked\ResourceSource.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\DataPhases\Api\CoreDataPhase.cs" Link="Linked\CoreDataPhase.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\GameEnums\Api\GameEnumRegistry.cs" Link="Linked\GameEnumRegistry.cs" />
     <Compile Include="..\..\DSPCore\Authoring\Content\GameEnums\Api\GameEnums.cs" Link="Linked\GameEnums.cs" />

@@ -41,7 +41,7 @@ require "mod.GlobalData.Save(GlobalState.Save);" "$smoke_plugin" "Smoke mod must
 require "mod.ReportError(" "$smoke_plugin" "Smoke mod must create a manual diagnostic report."
 require "mod.BindBuildBar(" "$smoke_plugin" "Smoke mod must cover build bar default binding."
 require "build bar binding uses vanilla build bar hotkeys" "$smoke_plugin" "Smoke mod must document that BuildBar rebinding uses vanilla build bar interaction."
-require "mod.Resources.MountIconDirectory(" "$smoke_plugin" "Smoke mod must mount the virtual icon directory."
+require 'mod.Resources.FromDirectory(icons.Parent!.FullName).Mount(icons.Name, "Assets/DSPCoreSmoke/")' "$smoke_plugin" "Smoke mod must mount the virtual icon directory."
 require 'iron.IconPath = "Assets/DSPCoreSmoke/smoke-icon"' "$smoke_plugin" "Smoke mod must cover icon binding projection."
 require "mod.RegisterRecipeType(" "$smoke_plugin" "Smoke mod must cover custom recipe type projection."
 require "DSPCore smoke content state" "$smoke_plugin" "Smoke mod must log content projection state after load."

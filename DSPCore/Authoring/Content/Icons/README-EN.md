@@ -11,18 +11,18 @@ A resolved vanilla or mounted key is available in `Proto.IconPath` for reuse. A 
 ## Changing existing icons
 
 ```csharp
-var mod = DspCore.Bind(this).UseResourceAssembly("Example.Resource.dll");
-mod.Resources.MountResourceAssembly("Example.Icons", "Assets/example/icons/");
-mod.DataUpdates(data =>
+var mod = DspCore.Bind(this);
+var source = mod.Resources.FromAssembly("Example.Resource.dll");
+mod.ModifyProtos(data =>
 {
     var item = data.GetItem(1001);
-    if (item != null) item.IconPath = "Assets/example/icons/iron";
+    if (item != null) item.IconPath = source.Path("icons/iron");
 });
 ```
 
-The example uses the manifest name `Example.Icons.iron.png`. The `Example.Icons` prefix accepts a trailing dot. Omit `UseResourceAssembly` for images embedded in the plugin. `MountAssetBundle` and `MountIconDirectory` offer other sources. See the [path rules](../../Foundation/Resources/README-EN.md#virtual-icon-paths). New protos can use the same full virtual paths at creation. UI code can reuse sprites with `ModResources.TryGetIcon(path, out var sprite)` or `Resources.Load<Sprite>(path)`.
+The example uses the manifest name `Example.Icons.iron.png`. For images embedded in the plugin, use `mod.Resources.FromAssembly(mod.Assembly)`. `FromAssetBundle` and `FromDirectory` offer other sources. See the [path rules](../../Foundation/Resources/README-EN.md#virtual-icon-paths). New protos can use the same full virtual paths at creation. UI code can reuse sprites with `ModResources.TryGetIcon(path, out var sprite)` or `Resources.Load<Sprite>(path)`.
 
-Mount in Awake and edit existing protos in DataUpdates or DataFinalFixes. Virtual paths ignore case, use forward slashes and omit the extension. Before building the atlas, DSPCore checks `IconPath` on items, recipes, techs and signals. A mounted path refreshes a cached sprite. Unmatched paths retain their existing handling. Vanilla tutorials have no icon field.
+Mount in Awake and edit existing protos in ModifyProtos or FinalizeProtos. Virtual paths ignore case, use forward slashes and omit the extension. Before building the atlas, DSPCore checks `IconPath` on items, recipes, techs and signals. A mounted path refreshes a cached sprite. Unmatched paths retain their existing handling. Vanilla tutorials have no icon field.
 
 Explicit recipe icons take priority. Recipes with empty paths and no separate binding inherit the first product's sprite. An item supplies a building model icon only when that model lacks one. Remounting replaces the same mod's cache under that prefix. A different mod cannot claim it. Changing paths or remounting after atlas creation does not automatically rebuild the atlas.
 
@@ -38,7 +38,9 @@ item.SetCargoIconDesc(desc);
 
 ## Atlas capacity and texture formats
 
-The vanilla `25×25` atlas holds 624 unique icons after the reserved slot. DSPCore expands to `32×32`, `40×40`, `50×50` or `64×64` as needed and updates material buffers, text icon UVs, UI grids and world shaders.
+When IconSet is created or rebuilt, DSPCore counts distinct sprites and texture rectangles for items, veins, recipes, techs and signals. It reserves slot 0 and requests the smallest square that fits, from 25×25 to 64×64. For example, 624 icons fit in 25×25, 625 need 26×26 and 700 need 27×27. Each cell is 80×80 pixels. A loaded atlas keeps its size until destroyed and recreated.
+
+The active grid sets the material buffers, text UVs, UI sampling and world shaders. If the D3D11 patch is unavailable or fails, DSPCore keeps the active shader grid (initially 25). Up to 4,095 icons fit at 64×64. Excess icons map to empty slot 0 and produce a warning, with signals packed before techs on overflow.
 
 Decoded PNGs become mipmapped `ARGB32` textures with bilinear filtering and Clamp wrapping. Bundle textures retain their imported formats. Atlas writes sample icons through a temporary `RenderTexture` if they differ from `ARGB32` or `80×80`. Keep AssetBundles loaded while the resources are in use.
 

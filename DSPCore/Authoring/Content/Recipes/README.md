@@ -8,20 +8,20 @@
 
 - 已有 `RecipeProto` 时，先配置格位和图标，再调用 `data.RegisterRecipe` 登记配方。
 - 常见配方字段有链式入口：`SetIconTag(...)` 和 `SetProductive(...)`。
-- 在 `mod.Data` 中先声明所需物品，再登记配方。
+- 在 `mod.CreateProtos` 中先声明所需物品，再登记配方。
 
 ## 功能：对象链式注册
 
 ```csharp
 var mod = DspCore.Bind(this);
-mod.Resources.MountIconDirectory("assets/icons", "Assets/ExampleRecipes/");
+mod.Resources.FromDirectory("assets").Mount("icons", "Assets/ExampleRecipes/");
 recipeProto.IconPath = "Assets/ExampleRecipes/example-recipe";
 
 recipeProto
     .SetIconTag("exrcp")
     .SetProductive(false)
     .SetGridIndex(tab, row: 1, index: 6);
-mod.Data(data => data.RegisterRecipe("recipe", recipeProto));
+mod.CreateProtos(data => data.RegisterRecipe("recipe", recipeProto));
 ```
 
 `SetIconTag(...)` 写入新版 DSP 常用的 `RecipeProto.IconTag`，`SetProductive()` 允许增产，传入 `false` 时把 `RecipeProto.NonProductive` 设为 `true`。`SetGridIndex(...)` 写入原版 `RecipeProto.GridIndex`。`RegisterRecipe(...)` 会把当前配方登记到 DSPCore 的 ProtoPipeline。
@@ -40,7 +40,7 @@ recipeProto
 - 产物上限始终按配方投影自定义类型前的原版类型判定，例如由原版冶炼配方派生的自定义冶炼类型仍使用 100 上限；`mod.RebuildRecipes()` 在配方 ID 重映射和自定义类型投影之后再次调用时，会保留这份原版类型。
 - 增产额外产出周期同样遵守溢出规则：允许溢出且已满仓的产物在额外周期直接跳过，既不增加库存也不写入产量统计，避免下个常规周期截断库存后留下虚增统计。
 - 简体中文和英文的物品提示会追加溢出与耗电说明，其他语言保留原描述。调用 `recipe.SetRecipeHints(false)` 可单独关闭该配方的追加说明，传 `true` 恢复。即时生效，不影响模拟或装配机功率显示。
-- 声明只记录在 DSPCore 内部，不向 `RecipeProto` 注入字段。`Systems/Content/RecipeProjection/RecipeProjectionRuntime.Rebuild()` 在 `ProtoRegistrationRuntime.RebuildDerivedCaches()` 中按最终配方 ID 重建只读 `int[]` 查表；热路径按配方 ID 一次数组读取，零分配。声明应在 `Data` / `DataUpdates` / `DataFinalFixes` 阶段完成；如果在重建后修改声明或配方 ID，请在主线程批量修改结束时调用一次 `mod.RebuildRecipes()`。
+- 声明只记录在 DSPCore 内部，不向 `RecipeProto` 注入字段。`Systems/Content/RecipeProjection/RecipeProjectionRuntime.Rebuild()` 在 `ProtoRegistrationRuntime.RebuildDerivedCaches()` 中按最终配方 ID 重建只读 `int[]` 查表；热路径按配方 ID 一次数组读取，零分配。声明应在 `CreateProtos` / `ModifyProtos` / `FinalizeProtos` 阶段完成；如果在重建后修改声明或配方 ID，请在主线程批量修改结束时调用一次 `mod.RebuildRecipes()`。
 
 ## 功能：超 6 原料 / 多产物 / 超 6 科技消耗槽位自动扩容
 

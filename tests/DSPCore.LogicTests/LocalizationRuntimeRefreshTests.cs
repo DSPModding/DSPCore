@@ -12,47 +12,28 @@ internal static partial class Program
     {
         DspCore.ResetForTests();
         LocalizationRuntime.ResetForTests();
-        LocalizationFallbackPolicy.ResetForTests();
         try
         {
             DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.autzh", "zh-CN", "仅中文", "mod.autzh"));
             DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.tie", "zh-CN", "中文", "mod.tie"));
             DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.tie", "en-US", "English", "mod.tie"));
-            DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.weight.a", "zh-CN", "甲", "mod.weight"));
-            DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.weight.b", "zh-CN", "乙", "mod.weight"));
-            DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.weight.pick", "zh-CN", "中文", "mod.weight"));
-            DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.weight.pick", "en-US", "English", "mod.weight"));
-            DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.declared.pick", "zh-CN", "中文", "mod.declared"));
-            DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.declared.pick", "en-US", "English", "mod.declared"));
-            DspCore.Resources.RegisterModDefaultLanguage("mod.declared", "zh-CN");
-            var defaultRevision = DspCore.Resources.LocalizationRevision;
-            DspCore.Resources.RegisterModDefaultLanguage(" mod.declared ", "zh-CN");
-            Equal(defaultRevision, DspCore.Resources.LocalizationRevision, "same trimmed default language is idempotent");
-            DspCore.Resources.RegisterModDefaultLanguage("mod.declared", "en-US");
-            True(DspCore.Resources.LocalizationRevision > defaultRevision, "changed default language invalidates localization revision");
-            DspCore.Resources.RegisterModDefaultLanguage("mod.declared", "zh-CN");
             Localization.CurrentLanguage = null;
             Localization.CurrentLanguageLCID = 0;
 
-            Equal("仅中文", ModResources.Translate("p08a.autzh"), "Awake language-less lookup uses fallback order");
-            Equal("English", ModResources.Translate("p08a.tie"), "Awake tie uses default fallback order");
-            Equal("中文", ModResources.Translate("p08a.weight.pick"), "Awake lookup uses most frequent mod language");
-            Equal("中文", ModResources.Translate("p08a.declared.pick"), "Awake lookup honors declared mod default language");
+            Equal("p08a.autzh", ModResources.Translate("p08a.autzh"), "Awake without a language returns the key");
+            False(ModResources.TryTranslate("p08a.tie", out _), "no implicit language selection");
             Equal("fallback", ModResources.Translate("p08a.missing", fallback: "fallback"), "explicit fallback returned for missing key");
             Equal("p08a.missing", ModResources.Translate("p08a.missing"), "missing key returns key");
             Equal("仅中文", ModResources.Translate("p08a.autzh", "zh-CN"), "explicit language returns direct entry");
             Equal("fallback", ModResources.Translate("p08a.autzh", "en-US", "fallback"), "explicit language miss uses explicit fallback");
-            Equal("仅中文", ModResources.Translate("p08a.autzh", "en-US"), "missing requested language uses the fallback chain");
+            Equal("p08a.autzh", ModResources.Translate("p08a.autzh", "en-US"), "missing requested language returns the key");
             False(ModResources.TryTranslate("p08a.autzh", out _, "en-US"), "explicit TryTranslate still detects untranslated keys");
-            LocalizationFallbackPolicy.SetActiveOrder("key,mod,en-US,zh-CN");
-            Equal("p08a.autzh", ModResources.Translate("p08a.autzh", "en-US"), "raw key stops fallback even with a requested language");
             Equal(string.Empty, DspCore.Resources.Translate(null!), "null key never returns null");
             Equal("fallback", ModResources.Translate("", fallback: "fallback"), "blank key preserves the caller's fallback");
             Equal("fallback", ModResources.Translate("   ", fallback: "fallback"), "whitespace key preserves the caller's fallback");
         }
         finally
         {
-            LocalizationFallbackPolicy.ResetForTests();
             LocalizationRuntime.ResetForTests();
             DspCore.ResetForTests();
         }
@@ -62,10 +43,8 @@ internal static partial class Program
     {
         DspCore.ResetForTests();
         LocalizationRuntime.ResetForTests();
-        LocalizationFallbackPolicy.ResetForTests();
         try
         {
-            DspCore.Resources.RegisterModDefaultLanguage("mod.prof", "zh-CN");
             DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.prof.cpu", "zh-CN", "处理器", "mod.prof"));
             DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.prof.cpu", "en-US", "CPU", "mod.prof"));
             var root = ProfilerRegistry.Register("p08a.prof.root", "mod.prof", "p08a.prof.cpu", null);
@@ -86,20 +65,13 @@ internal static partial class Program
             CheckRows(Localization.LCID_ZHCN, "处理器");
             CheckRows(Localization.LCID_ENUS, "CPU");
             CheckRows(Localization.LCID_ZHCN, "处理器");
-            CheckRows(Localization.LCID_FRFR, "处理器");
-
-            LocalizationFallbackPolicy.SetActiveOrder("en-US,mod,zh-CN,key");
-            var revision = DspCore.Resources.LocalizationRevision;
-            DspCore.Resources.NotifyLocalizationChanged();
-            True(DspCore.Resources.LocalizationRevision > revision, "fallback order changes invalidate localization revision");
-            CheckRows(Localization.LCID_FRFR, "CPU");
+            CheckRows(Localization.LCID_FRFR, "p08a.prof.cpu");
             DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.prof.cpu", "fr-FR", "Processeur", "mod.prof"));
             CheckRows(Localization.LCID_FRFR, "Processeur");
             True(root.Entry != null, "profiler handle remains valid");
         }
         finally
         {
-            LocalizationFallbackPolicy.ResetForTests();
             LocalizationRuntime.ResetForTests();
             DspCore.ResetForTests();
         }
@@ -124,7 +96,6 @@ internal static partial class Program
     {
         DspCore.ResetForTests();
         LocalizationRuntime.ResetForTests();
-        LocalizationFallbackPolicy.ResetForTests();
         try
         {
             Localization.CurrentLanguageLCID = Localization.LCID_ZHCN;
@@ -142,7 +113,6 @@ internal static partial class Program
 
             DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.pager.custom", "zh-CN", "上页", "mod.pager"));
             DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.pager.custom", "en-US", "Prev", "mod.pager"));
-            DspCore.Resources.RegisterModDefaultLanguage("mod.pager", "zh-CN");
             pager.PreviousLabel = "p08a.pager.custom";
             Equal("Prev", PagerButtonText(pager, "previous"), "custom pager label resolves in current language");
 
@@ -152,11 +122,7 @@ internal static partial class Program
 
             Localization.CurrentLanguageLCID = Localization.LCID_FRFR;
             UpdateLocalizationWatcher(watcher!);
-            Equal("上页", PagerButtonText(pager, "previous"), "missing pager language uses mod default");
-            LocalizationFallbackPolicy.SetActiveOrder("en-US,zh-CN,mod,key");
-            DspCore.Resources.NotifyLocalizationChanged();
-            UpdateLocalizationWatcher(watcher!);
-            Equal("Prev", PagerButtonText(pager, "previous"), "fallback order revision refreshes pager without language change");
+            Equal("p08a.pager.custom", PagerButtonText(pager, "previous"), "missing pager language shows the key");
 
             pager.NextLabel = null!;
             Equal(string.Empty, PagerButtonText(pager, "next"), "null pager label clears text");
@@ -164,12 +130,11 @@ internal static partial class Program
             Equal(string.Empty, PagerButtonText(pager, "next"), "empty pager label keeps empty text");
             DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.pager.custom", "fr-FR", "Précédent", "mod.pager"));
             UpdateLocalizationWatcher(watcher!);
-            Equal("Précédent", PagerButtonText(pager, "previous"), "late language pack replaces fallback without reopening");
+            Equal("Précédent", PagerButtonText(pager, "previous"), "late language pack replaces the key without reopening");
             Equal(string.Empty, PagerButtonText(pager, "next"), "refresh cannot resurrect a cleared label");
         }
         finally
         {
-            LocalizationFallbackPolicy.ResetForTests();
             LocalizationRuntime.ResetForTests();
             DspCore.ResetForTests();
         }
@@ -179,12 +144,10 @@ internal static partial class Program
     {
         DspCore.ResetForTests();
         LocalizationRuntime.ResetForTests();
-        LocalizationFallbackPolicy.ResetForTests();
         UiResearchResultDialogRuntime.Reset();
         UIRoot.instance.uiGame.researchResultTip = null;
         try
         {
-            DspCore.Resources.RegisterModDefaultLanguage("mod.res", "zh-CN");
             DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.res.title", "zh-CN", "标题中文", "mod.res"));
             DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.res.title", "en-US", "Title EN", "mod.res"));
             DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.res.head", "zh-CN", "正文中文", "mod.res"));
@@ -246,20 +209,17 @@ internal static partial class Program
                 "research dialog reopens with custom title");
             Localization.CurrentLanguageLCID = Localization.LCID_FRFR;
             UiResearchResultDialogRuntime.Tick();
-            Equal("标题中文", title.text, "missing research language uses mod default");
-            Equal("正文中文", window.functionText.text, "missing research heading uses mod default");
-            LocalizationFallbackPolicy.SetActiveOrder("en-US,zh-CN,mod,key");
-            DspCore.Resources.NotifyLocalizationChanged();
+            Equal("p08a.res.title", title.text, "missing title shows its key");
+            Equal("p08a.res.head", window.functionText.text, "missing heading shows its key");
+            Equal("p08a.res.concl", window.conclusionText.text, "missing conclusion shows its key");
+            DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.res.title", "fr-FR", "Titre", "mod.res"));
             UiResearchResultDialogRuntime.Tick();
-            Equal("Title EN", title.text, "fallback revision refreshes research title");
-            Equal("Head EN", window.functionText.text, "fallback revision refreshes research heading");
-            Equal("Concl EN", window.conclusionText.text, "fallback revision refreshes research conclusion");
+            Equal("Titre", title.text, "late translation refreshes research title");
         }
         finally
         {
             UiResearchResultDialogRuntime.Reset();
             UIRoot.instance.uiGame.researchResultTip = null;
-            LocalizationFallbackPolicy.ResetForTests();
             LocalizationRuntime.ResetForTests();
             DspCore.ResetForTests();
         }
@@ -269,7 +229,6 @@ internal static partial class Program
     {
         DspCore.ResetForTests();
         LocalizationRuntime.ResetForTests();
-        LocalizationFallbackPolicy.ResetForTests();
         VirtualStatsView.Clear();
         GameStatData? stats = null;
         const string sourceKey = "mod.vs:one";
@@ -288,7 +247,6 @@ internal static partial class Program
             stats.traffic.factoryTrafficPool = new AstroTrafficStat[8];
             VirtualStatsRuntime.Attach(stats);
 
-            DspCore.Resources.RegisterModDefaultLanguage("mod.vs", "zh-CN");
             DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.vs.planet", "zh-CN", "虚拟星", "mod.vs"));
             DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.vs.planet", "en-US", "Virtual Planet", "mod.vs"));
             VirtualStatsRuntime.Register(new VirtualStatSourceDescriptor(sourceKey, "mod.vs", 0, "p08a.vs.planet"));
@@ -317,16 +275,12 @@ internal static partial class Program
 
             Localization.CurrentLanguageLCID = Localization.LCID_FRFR;
             Refresh();
-            Equal("Star 0 · 虚拟星", combo.Items[combo.ItemsData.IndexOf(id)], "missing virtual language uses mod default");
-            LocalizationFallbackPolicy.SetActiveOrder("en-US,zh-CN,mod,key");
-            DspCore.Resources.NotifyLocalizationChanged();
-            Refresh();
-            Equal(count + 1, combo.ItemsData.Count, "fallback revision keeps all filters");
-            Equal("Star 0 · Virtual Planet", combo.Items[combo.ItemsData.IndexOf(id)], "fallback revision refreshes virtual dropdown label");
+            Equal("Star 0 · p08a.vs.planet", combo.Items[combo.ItemsData.IndexOf(id)], "missing virtual language shows its key");
+            Equal(count + 1, combo.ItemsData.Count, "language change keeps all filters");
             DspCore.Resources.RegisterLocalization(new LocalizationEntry("p08a.vs.planet", "fr-FR", "Planète", "mod.vs"));
             Refresh();
             Refresh();
-            Equal("Star 0 · Planète", combo.Items[combo.ItemsData.IndexOf(id)], "direct translation replaces the fallback in place");
+            Equal("Star 0 · Planète", combo.Items[combo.ItemsData.IndexOf(id)], "direct translation replaces the key in place");
             Equal(count + 1, combo.Items.Count, "repeated refresh does not append stale labels");
             Equal("other mod", combo.Items[combo.ItemsData.IndexOf(int.MaxValue)], "peer filter survives a live translation update");
         }
@@ -335,7 +289,6 @@ internal static partial class Program
             VirtualStatsRuntime.Unregister(sourceKey);
             if (stats != null) VirtualStatsRuntime.Detach(stats);
             VirtualStatsView.Clear();
-            LocalizationFallbackPolicy.ResetForTests();
             LocalizationRuntime.ResetForTests();
             DspCore.ResetForTests();
         }

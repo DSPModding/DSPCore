@@ -9,12 +9,9 @@ internal static class CustomProductionProcessExample
 {
     internal static IDisposable Register(ModContext mod, int towerId, int inputId, int outputId, int upgradeRecipeId)
     {
-        mod.Localization.SetText("demo.tower", "zh-CN", "循环分馏");
-        mod.Localization.SetText("demo.tower", "en-US", "Recirculating fractionation");
-        mod.Localization.SetText("demo.stages", "zh-CN", "分离级数");
-        mod.Localization.SetText("demo.stages", "en-US", "Separation stages");
-        mod.Localization.SetText("demo.boost", "zh-CN", "强化分离");
-        mod.Localization.SetText("demo.boost", "en-US", "Enhanced separation");
+        mod.Localization.Add("demo.tower", en: "Recirculating fractionation", zh: "循环分馏");
+        mod.Localization.Add("demo.stages", en: "Separation stages", zh: "分离级数");
+        mod.Localization.Add("demo.boost", en: "Enhanced separation", zh: "强化分离");
         if (inputId == outputId) throw new ArgumentException("This process requires distinct input and output items.", nameof(outputId));
         var tower = new Tower(mod, towerId, inputId, outputId, upgradeRecipeId);
         return mod.RegisterProductionProcess(tower);

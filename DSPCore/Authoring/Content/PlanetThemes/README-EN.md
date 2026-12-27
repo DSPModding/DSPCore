@@ -11,7 +11,7 @@ The PlanetThemes module lets mods modify vanilla or custom planet themes (`Theme
 
 ## Quick Start
 
-Register modifiers at startup or in a writable data callback by the end of `DataFinalFixes`. Within a modifier, use the supplied theme. Late registrations and helper writes on retained themes throw `InvalidOperationException`. See the [rare vein example](Examples/RareVein.md).
+Register modifiers at startup or in a writable data callback by the end of `FinalizeProtos`. Within a modifier, use the supplied theme. Late registrations and helper writes on retained themes throw `InvalidOperationException`. See the [rare vein example](Examples/RareVein.md).
 
 ```csharp
 var mod = DspCore.Bind(this);

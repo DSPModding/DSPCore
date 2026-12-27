@@ -8,20 +8,20 @@ Sorters can retrieve ammunition for the seventh and later recipe ingredients fro
 
 - Configure the grid and icon on an existing `RecipeProto` before calling `data.RegisterRecipe`.
 - Common recipe fields have chainable entries: `SetIconTag(...)` and `SetProductive(...)`.
-- In `mod.Data`, declare the required items first and then register the recipe.
+- In `mod.CreateProtos`, declare the required items first and then register the recipe.
 
 ## Capability: Object-Centric Registration
 
 ```csharp
 var mod = DspCore.Bind(this);
-mod.Resources.MountIconDirectory("assets/icons", "Assets/ExampleRecipes/");
+mod.Resources.FromDirectory("assets").Mount("icons", "Assets/ExampleRecipes/");
 recipeProto.IconPath = "Assets/ExampleRecipes/example-recipe";
 
 recipeProto
     .SetIconTag("exrcp")
     .SetProductive(false)
     .SetGridIndex(tab, row: 1, index: 6);
-mod.Data(data => data.RegisterRecipe("recipe", recipeProto));
+mod.CreateProtos(data => data.RegisterRecipe("recipe", recipeProto));
 ```
 
 `SetIconTag(...)` writes the newer DSP `RecipeProto.IconTag` field, and `SetProductive()` enables productivity. Passing `false` sets `RecipeProto.NonProductive` to `true`. `SetGridIndex(...)` writes the native `RecipeProto.GridIndex`. `RegisterRecipe(...)` sends the current recipe to DSPCore's ProtoPipeline.
@@ -40,7 +40,7 @@ recipeProto
 - Product caps always follow the recipe's vanilla type before custom recipe type projection, so a custom smelting type derived from a vanilla smelting recipe keeps the 100 cap; calling `mod.RebuildRecipes()` again after custom type projection or a recipe ID remap preserves that base type.
 - Proliferator extra-output cycles obey the same overflow rule: an allowed product that is already full is skipped in the extra cycle, adding neither stock nor production statistics, so the next normal cycle cannot delete stock after inflating statistics.
 - Simplified Chinese and English tooltips append overflow and power hints. Other languages keep the original description. `recipe.SetRecipeHints(false)` hides the hints for this recipe immediately; pass `true` to restore them. This leaves simulation and assembler power display unchanged.
-- Declarations stay inside DSPCore and do not inject fields into `RecipeProto`. `Systems/Content/RecipeProjection/RecipeProjectionRuntime.Rebuild()` rebuilds read-only `int[]` lookup tables by final recipe ID inside `ProtoRegistrationRuntime.RebuildDerivedCaches()`; hot paths perform one array read by recipe ID with zero allocations. Declare in `Data` / `DataUpdates` / `DataFinalFixes`; if declarations or recipe IDs change later, call `mod.RebuildRecipes()` once on the main thread after the batch.
+- Declarations stay inside DSPCore and do not inject fields into `RecipeProto`. `Systems/Content/RecipeProjection/RecipeProjectionRuntime.Rebuild()` rebuilds read-only `int[]` lookup tables by final recipe ID inside `ProtoRegistrationRuntime.RebuildDerivedCaches()`; hot paths perform one array read by recipe ID with zero allocations. Declare in `CreateProtos` / `ModifyProtos` / `FinalizeProtos`; if declarations or recipe IDs change later, call `mod.RebuildRecipes()` once on the main thread after the batch.
 
 ## Capability: Automatic >6 Ingredient, Multi-Product, and >6 Tech-Cost Slot Expansion
 

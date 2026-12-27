@@ -56,8 +56,8 @@ internal static partial class Program
             using var unresolved = a.BindBuildingWindow<UiWindow>("absent.mod:mill", (_, _, _) => missing++);
             var mill = new ItemProto();
             var other = new ItemProto();
-            a.GetData().RegisterItem("mill", mill);
-            b.GetData().RegisterItem("mill", other);
+            a.TestPhase().RegisterItem("mill", mill);
+            b.TestPhase().RegisterItem("mill", other);
             var factory = new PlanetFactory { entityPool = [default, new() { id = 1, protoId = mill.ID },
                 new() { id = 2, protoId = mill.ID }, new() { id = 3, protoId = other.ID }, new() { id = 4, protoId = 2303 }] };
             var host = new InspectorStub();

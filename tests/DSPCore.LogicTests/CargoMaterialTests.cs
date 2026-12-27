@@ -8,7 +8,7 @@ namespace DSPCore.LogicTests
         private static void CargoMaterialTests()
         {
             var mod = DspCore.Bind("mod", ModKind.Standard);
-            var data = mod.GetData();
+            var data = mod.TestPhase();
             var face = new Color(0.1f, 0.2f, 0.3f, 0.4f);
             var side = new Color(0.5f, 0.6f, 0.7f, 0.8f);
             var fixedItem = data.CreateItem(new ProtoStableId("cargo", 11997)).Type(EItemType.Material).StackSize(1).CargoColors(face, side).Proto;

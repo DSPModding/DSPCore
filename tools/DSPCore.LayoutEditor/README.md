@@ -10,7 +10,7 @@
 
 默认使用简体中文。顶部 English 在新标签打开英文导航、工具栏与导出面板，原标签保留未导出的内容。部分动态检查提示仍用中文。“载入快照 JSON”可打开游戏快照或模组内容文件，从“导出代码 / JSON”选择“模组内容 JSON”即可下载可导入文件。UI 设计器的“翻译预览”只按快照中的翻译切换面板预览，编辑器按钮和 JSON 字段名保持不变。
 
-导出失败时，预览区显示出错字段并停用复制和下载。关闭弹窗、修正数值后重新导出。属性栏未提供的字段可在源 JSON 中修正后重新载入。导入声明校验失败抛出 `InvalidDataException`，按错误中的行编号、键和字段定位。Data 阶段找不到引用的分页或声明被拒时，该文件的布局更新会跳过。
+导出失败时，预览区显示出错字段并停用复制和下载。关闭弹窗、修正数值后重新导出。属性栏未提供的字段可在源 JSON 中修正后重新载入。导入声明校验失败抛出 `InvalidDataException`，按错误中的行编号、键和字段定位。CreateProtos 阶段找不到引用的分页或声明被拒时，该文件的布局更新会跳过。
 
 | 字段 | 检查方法 |
 | --- | --- |
@@ -41,7 +41,7 @@
 4. **信号图标区（Signal Icons）**：
    - 展示快照中已载入的信号条目预览，为后续信号网格编辑预留工作区。
 5. **一键导出代码与补丁**：
-   - **DSPCore C# 代码**：生成可直接编译的 `LayoutOverrides.cs`，包含 `mod.RegisterTab(...)` + `mod.DataUpdates(...)` / `mod.DataFinalFixes(...)` 代码片段（自动使用 `tab.GridIndex(row, index)`、`Position`、`PreTechs`、`SetPreTechsImplicit`、`SetHidden`、`SetPage` 等官方 API）。
+   - **DSPCore C# 代码**：生成可直接编译的 `LayoutOverrides.cs`，包含 `mod.RegisterTab(...)` + `mod.ModifyProtos(...)` / `mod.FinalizeProtos(...)` 代码片段（自动使用 `tab.GridIndex(row, index)`、`Position`、`PreTechs`、`SetPreTechsImplicit`、`SetHidden`、`SetPage` 等官方 API）。
    - **增量 JSON Patch（`layout-overrides.json`）**：适合数据驱动型大型模组（如创世之书 / 轨道环等）按补丁加载。
    - **完整修订表 JSON**：按模组 GUID 或仅修改项导出修订后的完整 `tabs / items / recipes / techs` 表。
 

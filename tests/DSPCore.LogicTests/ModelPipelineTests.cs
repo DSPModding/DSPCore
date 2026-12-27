@@ -27,7 +27,7 @@ internal static partial class Program
             int failures = 0, dependentCalls = 0;
             bool checkedDeclarations = false;
             ProtoPhaseContext data = null!;
-            a.Data(phase =>
+            a.CreateProtos(phase =>
             {
                 data = phase;
                 phase.RecolorModel("tower", 100, new Color32(12, 34, 56, 255));
@@ -38,7 +38,7 @@ internal static partial class Program
                 Reject<InvalidOperationException>(() => phase.RecolorModel("no-slot", 100, default, 9));
                 checkedDeclarations = true;
             });
-            b.Data(phase =>
+            b.CreateProtos(phase =>
             {
                 const string path = "Assets/test/pipeline/tower";
                 phase.CreateBuilding("press", path, 50, "press.png", "press", 3101).ConfigurePrefab(prefab =>
@@ -127,7 +127,7 @@ internal static partial class Program
             Equal(0, shared.Colors.Count, "shared source unchanged");
             Equal(0, tinted.prefabDesc.materials[1].Colors.Count, "other slot unchanged");
             Equal(0, tinted.prefabDesc.lodBlueprintMaterials![0][0].Colors.Count, "blueprint unchanged");
-            Reject<InvalidOperationException>(() => a.Data(phase => phase.CloneModel("late", 100)));
+            Reject<InvalidOperationException>(() => a.CreateProtos(phase => phase.CloneModel("late", 100)));
             Reject<InvalidOperationException>(() => data.CloneModel("late", 100));
             False(data.TryGetModelId("late", out _), "late declarations allocate no identity");
         }

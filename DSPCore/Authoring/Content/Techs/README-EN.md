@@ -9,10 +9,10 @@ Configure an existing `TechProto` with object extensions, then call `data.Regist
 
 ## Capability: Object-Centric Registration
 
-Supply a new tech with a name key, icon, position and research cost. Register it in `mod.Data`. The stable key and the text icon tag serve different purposes. Tags accept 1–6 ASCII letters or digits and match case-insensitively. The example grants one iron ingot (1101). Pair each item ID with one count.
+Supply a new tech with a name key, icon, position and research cost. Register it in `mod.CreateProtos`. The stable key and the text icon tag serve different purposes. Tags accept 1–6 ASCII letters or digits and match case-insensitively. The example grants one iron ingot (1101). Pair each item ID with one count.
 
 ```csharp
-mod.Data(data =>
+mod.CreateProtos(data =>
 {
     techProto.PreTechs = new[] { 1001 };
     data.RegisterTech("example.tech", techProto
@@ -32,7 +32,7 @@ Call `SetPage(TechPage.Technology)` for technology (0) or `SetPage(TechPage.Upgr
 
 Setting the page does not throw while the tech database is absent or temporarily empty; the choice is tracked by proto object and projected to the ID table after the database is ready and rebuilt.
 
-Edit `PreTechs` on existing techs in `DataUpdates` or `DataFinalFixes`. Once the phases finish, DSPCore refreshes parent and child connections, removes stale links and recalculates cumulative unlock costs through both explicit and implicit prerequisites. Implicit prerequisites have no line. Refreshing existing dependencies preserves custom icons.
+Edit `PreTechs` on existing techs in `ModifyProtos` or `FinalizeProtos`. Once the phases finish, DSPCore refreshes parent and child connections, removes stale links and recalculates cumulative unlock costs through both explicit and implicit prerequisites. Implicit prerequisites have no line. Refreshing existing dependencies preserves custom icons.
 
 ## Dynamic visibility
 
@@ -63,7 +63,7 @@ When another mod already owns the effect key, the first registration stays and t
 
 - This module does not create `TechProto` objects automatically.
 - Items, recipes, tutorials, and UI pages belong to Items, Recipes, Tutorials, and UI.
-- Cross-mod tech lookup or mutation belongs in DataUpdates / DataFinalFixes through `ProtoPhaseContext`.
+- Cross-mod tech lookup or mutation belongs in ModifyProtos / FinalizeProtos through `ProtoPhaseContext`.
 
 ## Examples
 

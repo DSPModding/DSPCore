@@ -70,14 +70,14 @@ internal static partial class Program
         Reject<FileNotFoundException>(() => bound.ImportEmbeddedContent(resource, typeof(string).Assembly));
         Reject<FileNotFoundException>(() => external.ImportEmbeddedContent(resource));
         var companion = new ModContext("file.companion", ModKind.Standard, AppContext.BaseDirectory, typeof(string).Assembly, null);
-        companion.UseResourceAssembly(typeof(Program).Assembly).ImportEmbeddedContent(resource);
+        companion.ImportContent(companion.Resources.FromAssembly(typeof(Program).Assembly), resource);
         Reject<FileNotFoundException>(() => external.ImportEmbeddedContent(resource));
         bound.ImportEmbeddedContent(resource);
         external.ImportEmbeddedContent(resource, typeof(Program).Assembly);
         False(TabSlot.TryGet("line", out _), "invalid input left no tab");
         mod.ImportContent(Environment.GetEnvironmentVariable("DSPCORE_LAYOUT_EDITOR_CONTENT") ?? json);
         var peer = DspCore.Bind("other", ModKind.Standard);
-        peer.Data(_ => peer.RegisterTab("line", "Other"));
+        peer.CreateProtos(_ => peer.RegisterTab("line", "Other"));
         mod.ImportContent("""
             {"schemaVersion":1,"format":"dspcore-content","items":[{"id":6001,"buildIndex":203}],
              "recipes":[{"id":8400,"key":"rejected","type":4,"items":[11999],"itemCounts":[1],"results":[1101],"resultCounts":[1],"timeSpend":60}]}
@@ -106,7 +106,7 @@ internal static partial class Program
         var machine = LDB.items.dataArray.Single(i => i.Name == "press");
         Equal(tab.Value * 1000 + 101, LDB.items.Select(1101)!.GridIndex, "existing item moves to resolved slot");
         Equal(tab.Value * 1000 + 102, machine.GridIndex, "editor slot is not a runtime slot");
-        True(mod.GetData(CoreDataPhase.DataFinalFixes).TryGetRecipe("press", out _), "staged recipe visible to later callbacks");
+        True(mod.TestPhase(CoreDataPhase.DataFinalFixes).TryGetRecipe("press", out _), "staged recipe visible to later callbacks");
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataFinalFixes);
         ProtoRegistrationRuntime.RebuildDerivedCaches();
         var recipe = LDB.recipes.dataArray.Single();

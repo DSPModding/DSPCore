@@ -252,7 +252,7 @@ internal static partial class Program
         var tower = DspCore.Bind("tower", ModKind.Standard);
         var calculator = DspCore.Bind("calculator", ModKind.Standard);
         var routes = new List<(int Machine, double Rate)>();
-        calculator.DataPostLoad(_ =>
+        calculator.OnProtosLoaded(_ =>
         {
             foreach (var process in Production.GetProcesses())
             foreach (var machine in process.MachineItemIds)

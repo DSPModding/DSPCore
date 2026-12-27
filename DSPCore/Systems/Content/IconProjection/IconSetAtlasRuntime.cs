@@ -87,7 +87,7 @@ internal static class IconSetAtlasRuntime
         var techs = LDB.techs?.dataArray ?? Array.Empty<TechProto>();
         var signals = LDB.signals?.dataArray ?? Array.Empty<SignalProto>();
 
-        // Pass 1: count unique icons across all five proto sets (no icon dropping).
+        // Count only entries eligible for packing. Slot zero is reserved even on shader fallback.
         int uniqueNeeded = CountUniqueSprites(items, veins, recipes, techs, signals);
         int targetGrid = IconSetDxbcPatcher.SelectGridCount(uniqueNeeded);
 
@@ -244,7 +244,7 @@ internal static class IconSetAtlasRuntime
             }
             atlas.recipeIconIndexBuffer.SetData(atlas.recipeIconIndex);
 
-            // 4. Signals (placed before techs if fallback 25x25 ever triggers, preserving gameplay signals)
+            // 4. Signals (placed before techs when the active grid cannot fit all icons, preserving gameplay signals)
             if (uniqueNeeded >= capacity)
             {
                 PackSignals(signals, atlas, AllocSprite, TryAddIconMapping);
@@ -317,7 +317,7 @@ internal static class IconSetAtlasRuntime
 
         if (overflowCount > 0)
         {
-            DspCore.Logger?.LogWarning($"DSPCore IconSet overflowed {capacity} slots by {overflowCount} icons.");
+            DspCore.Logger?.LogWarning($"DSPCore IconSet exceeded {capacity - 1} usable slots. {overflowCount} icons mapped to empty slot 0.");
         }
 
         DspCore.Logger?.LogInfo(
@@ -397,11 +397,11 @@ internal static class IconSetAtlasRuntime
             count++;
         }
 
-        for (int i = 0; i < items.Length; i++) if (items[i] != null) Visit(items[i].iconSprite, items[i].iconSprite);
-        for (int i = 0; i < veins.Length; i++) if (veins[i] != null) Visit(veins[i].iconSprite, veins[i].iconSprite80px);
-        for (int i = 0; i < recipes.Length; i++) if (recipes[i] != null) Visit(recipes[i].iconSprite, recipes[i].iconSprite);
-        for (int i = 0; i < techs.Length; i++) if (techs[i] != null) Visit(techs[i].iconSprite, techs[i].iconSprite);
-        for (int i = 0; i < signals.Length; i++) if (signals[i] != null) Visit(signals[i].iconSprite, signals[i].iconSprite);
+        for (int i = 0; i < items.Length; i++) if (items[i] != null && (uint)items[i].ID < ItemCapacity) Visit(items[i].iconSprite, items[i].iconSprite);
+        for (int i = 0; i < veins.Length; i++) if (veins[i] != null && (uint)veins[i].ID < VeinCapacity) Visit(veins[i].iconSprite, veins[i].iconSprite80px);
+        for (int i = 0; i < recipes.Length; i++) if (recipes[i] != null && (uint)recipes[i].ID < RecipeCapacity) Visit(recipes[i].iconSprite, recipes[i].iconSprite);
+        for (int i = 0; i < techs.Length; i++) if (techs[i] != null && (uint)techs[i].ID < TechCapacity) Visit(techs[i].iconSprite, techs[i].iconSprite);
+        for (int i = 0; i < signals.Length; i++) if (signals[i] != null && (uint)signals[i].ID < SignalCapacity) Visit(signals[i].iconSprite, signals[i].iconSprite);
         return count;
     }
 

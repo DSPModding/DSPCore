@@ -5,12 +5,15 @@ namespace ExampleMod;
 
 internal static class CloneModelExample
 {
-    // 在 Data 之前调用，sourceModelIndex 指向已加载的模型。
-    // Call before Data with the index of a loaded source model.
+    // 在 Awake 传入已加载的资源包和要复制的模型编号。
     public static void Register(ModContext mod, AssetBundle bundle, int sourceModelIndex)
     {
-        mod.Resources.MountAssetBundle(bundle, "Assets/example/models/", "assets/models/");
-        mod.Data(data =>
+        // 旧存档记录了模型的预制体路径，复用已有包时也要保持这个前缀。
+        var source = mod.Resources.FromAssetBundle(bundle);
+        source.Mount("models", "Assets/example/models/");
+
+        // 等到 CreateProtos 再导入预制体，并从同一来源模型分别复制普通版和蓝色版。
+        mod.CreateProtos(data =>
         {
             data.ImportModel("machine", "Assets/example/models/machine");
             data.CloneModel("tower-copy", sourceModelIndex);

@@ -2,24 +2,17 @@ using DSPCore;
 
 namespace ExampleMod;
 
-// 本文件是文档示例，不参与 DSPCore 编译。
-// This file is a documentation example and is excluded from DSPCore compilation.
-//
-// 用途：
-// - 已经拿到 ItemProto 时，用对象扩展方法完成 GridIndex、图标绑定，再在对应阶段注册。
-// - BuildBar 仍是独立能力，使用 mod.RegisterBuildBarItem(...)。
-//
-// Usage:
-// - Supply a new building item with a valid model, name, type and stack size.
-// - Register before DSPCore applies proto phases.
 public static class ItemAuthoringChainExample
 {
     public static void Register(ModContext mod, ItemProto itemProto, TabSlot tab)
     {
-        mod.Resources.MountIconDirectory("icons", "Assets/ExampleItems/");
-        mod.Data(data =>
+        // 在 Awake 传入准备好的建筑物品和分页，打开插件旁的资源 DLL。
+        var source = mod.Resources.FromAssembly("Example.Icons.dll");
+
+        // 等到 CreateProtos 再为物品设置图标、格位和解锁条件，登记后安排建造栏位置。
+        mod.CreateProtos(data =>
         {
-            itemProto.IconPath = "Assets/ExampleItems/example-machine";
+            itemProto.IconPath = source.Path("icons/example-machine");
             itemProto.SetIconTag("exmach")
                 .UnlockAlways()
                 .SetProductive()

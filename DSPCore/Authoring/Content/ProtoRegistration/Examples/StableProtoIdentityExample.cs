@@ -17,11 +17,9 @@ public static class StableProtoIdentityExample
 {
     public static void RegisterBuilding(ModContext mod, string prefabPath, string iconPath, int gridIndex)
     {
-        mod.Localization.SetText("example.tower", "zhCN", "观测塔");
-        mod.Localization.SetText("example.tower", "enUS", "Observation tower");
-        mod.Localization.SetText("example.tower2", "zhCN", "观测塔二型");
-        mod.Localization.SetText("example.tower2", "enUS", "Observation tower II");
-        mod.Data(data =>
+        mod.Localization.Add("example.tower", en: "Observation tower", zh: "观测塔");
+        mod.Localization.Add("example.tower2", en: "Observation tower II", zh: "观测塔二型");
+        mod.CreateProtos(data =>
         {
             data.CreateBuilding("tower", prefabPath, 50, iconPath, "tower", gridIndex).Name("example.tower");
             data.CloneBuilding("tower-mk2", "tower").Name("example.tower2");
@@ -32,7 +30,7 @@ public static class StableProtoIdentityExample
 
     public static void Register(ModContext mod, ItemProto itemProto, RecipeProto recipeProto, TabSlot tab)
     {
-        mod.Data(data =>
+        mod.CreateProtos(data =>
         {
             data.RegisterItem(
                 new ProtoStableId("example-machine", 9501, new[] { "example-machine-old" }),

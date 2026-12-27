@@ -8,9 +8,11 @@ namespace Starter;
 [BepInDependency(DSPCorePlugin.PluginGuid)]
 public sealed class Plugin : BaseUnityPlugin
 {
+    private static ModContext mod = null!;
+
     private void Awake()
     {
-        var mod = DspCore.Bind(this);
+        mod = DspCore.Bind(this);
         Logger.LogInfo($"{mod.Guid} loaded with DSPCore {DspCore.Version}");
     }
 }

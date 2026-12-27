@@ -17,8 +17,8 @@ Items 提供物品注册、货物颜色和动态提示属性。
 沿用已绑定的 `mod` 和已取得的 `tab`。传入已准备名称键、类型、正堆叠和有效模型的新建筑物品，在资源根放好 `icons/example-machine.png`。从头创建请用[物品或建筑构建器](../Builders/README.md)。
 
 ```csharp
-mod.Resources.MountIconDirectory("icons", "Assets/ExampleItems/");
-mod.Data(data =>
+mod.Resources.FromDirectory(".").Mount("icons", "Assets/ExampleItems/");
+mod.CreateProtos(data =>
 {
     itemProto.IconPath = "Assets/ExampleItems/example-machine";
     itemProto.SetIconTag("exmach")
@@ -30,7 +30,7 @@ mod.Data(data =>
 });
 ```
 
-`SetIconTag` 限 1–6 位 ASCII 字母或数字，匹配时忽略大小写。格位与建造栏槽位彼此独立。新物品在 `mod.Data` 登记。修改已有物品请在 `DataUpdates` 或 `DataFinalFixes` 中查找并原地调整。
+`SetIconTag` 限 1–6 位 ASCII 字母或数字，匹配时忽略大小写。格位与建造栏槽位彼此独立。新物品在 `mod.CreateProtos` 登记。修改已有物品请在 `ModifyProtos` 或 `FinalizeProtos` 中查找并原地调整。
 
 `SetIconTag(...)` 写入新版 DSP 常用的 `ItemProto.IconTag`。`UnlockAlways()` 等解锁入口写入原版 `UnlockKey`，其中 `-1` 表示直接解锁、`-2` 表示黑雾掉落、正数表示跟随另一个物品解锁；也可以用 `SetUnlockKey(...)` 直接写原始值。`SetGridIndex(...)` 写入原版 `ItemProto.GridIndex`，行号须为 1..9、格子编号须为 1..99，越界会抛出 `ArgumentOutOfRangeException`，不会进位覆盖相邻行或相邻分类；`tab.GridIndex(row, index)` 使用同一范围校验。`RegisterItem(...)` 会把当前物品登记到 DSPCore 的 ProtoPipeline。
 

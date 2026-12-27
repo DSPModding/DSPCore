@@ -265,19 +265,7 @@ internal static partial class Program
             var table = new string[2];
             seed.Invoke(null, [table, language]);
             True(table[0] == null, "vanilla missing translations stay detectable");
-            Equal("Tower", table[1], "default fallback chain resolves available language before missing slot count");
-        }
-
-        LocalizationFallbackPolicy.SetActiveOrder("key,mod,en-US,zh-CN");
-        try
-        {
-            var keyFirstTable = new string[2];
-            seed.Invoke(null, [keyFirstTable, 0]);
-            Equal("tower", keyFirstTable[1], "key-first fallback order stops at raw key");
-        }
-        finally
-        {
-            LocalizationFallbackPolicy.ResetForTests();
+            Equal(language == 0 ? "tower" : "Tower", table[1], "each language seeds its direct text or the key");
         }
     }
 
@@ -295,12 +283,12 @@ internal static partial class Program
         DspCore.Resources.RegisterLocalization(new LocalizationEntry("new", "enUS", "New", "owner"));
         DspCore.Resources.RegisterLocalizationOverride(new LocalizationEntry("new", "enUS", "Player", "owner"));
         LocalizationRuntime.ApplyLanguage(0);
-        Equal("Player", Localization.currentStrings[1], "default fallback chain resolves override through available language");
+        Equal("new", Localization.currentStrings[1], "English override stays out of the Chinese table");
         Equal(2, Localization.currentFloats.Length, "active numeric lookup follows resize");
         DspCore.Resources.RegisterLocalization(new LocalizationEntry("later", "zhCN", "后加", "owner"));
         LocalizationRuntime.ApplyLanguage(1);
         Equal("Player", Localization.strings[1][1], "override wins");
-        Equal("后加", Localization.strings[1][2], "default fallback chain resolves Chinese entry when English is missing");
+        Equal("later", Localization.strings[1][2], "Chinese entry stays out of English table");
         Equal("后加", Localization.currentStrings[2], "active language kept in sync when loading another language");
         Equal("原版", Localization.currentStrings[0], "vanilla text preserved");
         LocalizationRuntime.ApplyLanguage(0);
@@ -308,17 +296,16 @@ internal static partial class Program
         Equal("后加", Localization.currentStrings[Localization.namesIndexer["later"]], "late key survives the return trip");
         Equal(3f, Localization.currentFloats[0], "vanilla number preserved");
 
-        LocalizationFallbackPolicy.SetActiveOrder("key,mod,en-US,zh-CN");
-        try
-        {
-            LocalizationRuntime.ReapplyAllLoadedLanguages();
-            Equal("new", Localization.currentStrings[1], "key-first fallback returns raw key immediately on reapply");
-            Equal("later", Localization.strings[1][2], "key-first fallback updates all loaded language tables");
-        }
-        finally
-        {
-            LocalizationFallbackPolicy.ResetForTests();
-        }
+        Localization.currentStrings = Localization.strings[1];
+        Localization.CurrentLanguageLCID = Localization.LCID_ENUS;
+        Equal("Player", ModResources.Translate("new"), "English player override wins");
+        Equal("later", ModResources.Translate("later"), "English miss never returns previous Chinese text");
+        Localization.currentStrings = Localization.strings[0];
+        Localization.CurrentLanguageLCID = Localization.LCID_ZHCN;
+        LocalizationRuntime.ReapplyAllLoadedLanguages();
+        Equal("new", ModResources.Translate("new"), "Chinese miss never returns previous English text");
+        Equal("后加", Localization.currentStrings[2], "Chinese entry still available after switching back");
+        Equal("later", Localization.strings[1][2], "inactive English table still contains the key");
     }
 
     private static void SharedContentDeclarations()

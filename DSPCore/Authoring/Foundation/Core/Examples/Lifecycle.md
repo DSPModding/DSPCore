@@ -30,7 +30,7 @@
 ## 常见误用
 
 - `OnUpdate` 每帧调用，适合轻量逻辑。需要跟随游戏对象生命周期时，使用对应的 [Simulation API](../../../Simulation/)。
-- 不要用 `OnStarted` 代替 `mod.Data(...)` 等数据阶段。
+- 不要用 `OnStarted` 代替 `mod.CreateProtos(...)` 等数据阶段。
 - 不要用存档链路事件手写旁路文件；这类持久化应交给 `Saves`。
 
 代码示例见 `LifecycleExample.cs`。

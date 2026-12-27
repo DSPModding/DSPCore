@@ -2,6 +2,16 @@ using System;
 
 namespace DSPCore.LogicTests;
 
+// Low-level builder tests also need detached and out-of-order contexts that authors cannot create.
+internal static class ProtoTestContexts
+{
+    internal static ProtoPhaseContext TestPhase(this ModContext mod, CoreDataPhase phase = CoreDataPhase.Data)
+    {
+        if (phase is < CoreDataPhase.Data or > CoreDataPhase.PostLoad) throw new ArgumentOutOfRangeException(nameof(phase));
+        return new ProtoPhaseContext(mod.Guid, phase, DspCore.ProtoRegistration);
+    }
+}
+
 internal static partial class Program
 {
     private static void ContentPhaseRegistrationTests()
@@ -10,8 +20,8 @@ internal static partial class Program
         var first = DspCore.Bind("content.first", ModKind.Standard);
         var second = DspCore.Bind("content.second", ModKind.Standard);
         var item = new ItemProto { ID = 9511 };
-        first.GetData().RegisterItem("chip", item);
-        var data = second.GetData();
+        first.TestPhase().RegisterItem("chip", item);
+        var data = second.TestPhase();
         var chip = data.CreateItem(new ProtoStableId("chip", 9511, new[] { "old-chip" }), EItemType.Material, 100, "chip.png", "chip", 1801);
         var recipe = data.CreateRecipe("chip", ERecipeType.Assemble, 1, [new("content.first:chip")], [new(chip)]);
         var tech = data.CreateTech("chip", ResearchCost.Hash(3600, new ItemAmount(6001, 10))).UnlockRecipe(recipe.Id);
@@ -42,14 +52,14 @@ internal static partial class Program
         VerifyName(tech.Proto, () => tech.Name("display.key"));
         True(ReferenceEquals(chip.Proto, data.GetItem("old-chip")), "renaming does not lose an alias");
         True(ReferenceEquals(item, data.GetItem("content.first:chip")), "renaming preserves external identity");
-        True(ReferenceEquals(item, first.GetData().GetItem("chip")), "supplied instance stays visible to its owner");
+        True(ReferenceEquals(item, first.TestPhase().GetItem("chip")), "supplied instance stays visible to its owner");
         True(ReferenceEquals(chip.Proto, data.GetItem("chip")), "local ID stays visible");
 
         var order = new System.Collections.Generic.List<string>();
-        second.DataUpdates(_ => order.Add("reader"), o => { o.After("content.first"); o.Priority = -1; });
-        first.DataUpdates(_ => order.Add("writer"));
+        second.ModifyProtos(_ => order.Add("reader")).After("content.first").Priority(-1);
+        first.ModifyProtos(_ => order.Add("writer"));
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         SequenceEqual(new[] { "writer", "reader" }, order, "dependency beats priority during dispatch");
-        Reject<ArgumentOutOfRangeException>(() => first.GetData((CoreDataPhase)0));
+        Reject<ArgumentOutOfRangeException>(() => ProtoRegistrationRuntime.ApplyPhase((CoreDataPhase)0));
     }
 }

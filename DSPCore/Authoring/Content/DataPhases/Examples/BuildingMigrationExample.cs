@@ -7,7 +7,7 @@ public static class BuildingMigrationExample
 {
     public static void Register(ModContext mod, int oldItemId, int oldModelIndex, string prefabPath, string iconPath)
     {
-        mod.Data(data =>
+        mod.CreateProtos(data =>
         {
             var machine = data.CreateItem(new ProtoStableId("machine", oldItemId), EItemType.Production, 30, iconPath, "mach", TabSlot.Vanilla(2).GridIndex(8, 1)).Name("Factory.Machine")
                 .Description("Factory.Description")

@@ -25,6 +25,6 @@
 把 `Templates/Resource` 复制到 Starter 的同级目录。在 Resource 内运行 `dotnet build Resource.csproj -c Release`，将 `bin/Release/Starter.Resource.dll` 放在插件 DLL 旁。在 `Awake` 绑定后加入以下两行即可读取两份语言表。
 
 ```csharp
-mod.UseResourceAssembly("Starter.Resource.dll");
-mod.Localization.Load("Starter.Locale");
+var resources = mod.Resources.FromAssembly("Starter.Resource.dll");
+mod.Localization.Load(resources, "Locale");
 ```

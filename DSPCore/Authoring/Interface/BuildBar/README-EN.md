@@ -108,7 +108,7 @@ Start with `mod.RegisterBuildBarItem(category, item)` or the builder’s `.Build
 
 ## What This Block Does Not Own
 
-- It does not create `ItemProto`, recipes, icons, or localization entries; those belong to `mod.Data(...)`, Icons, and Resources.
+- It does not create `ItemProto`, recipes, icons, or localization entries; those belong to `mod.CreateProtos(...)`, Icons, and Resources.
 - It does not decide whether an item is unlocked; extended buttons use vanilla history unlock state and sandbox instant-item state for interactivity.
 - It does not take over RebindBuildBar's rebinding UI, hotkeys, or later config writes; DSPCore only imports existing `CustomBarBind.cfg` entries into its own player override layer. Later DSPCore player edits are written by the build-bar hotkey interaction to the `.dspcore` save.
 - `row = 1` is limited by vanilla `UIBuildMenu.protos` dimensions, supporting `category` 1-15 and `index` 1-12; extended rows support `row` 2-64, `category` 1-9, and `index` 1-12. Out-of-range slots are rejected against the same bounds at registration, player overrides, build bar projection, and save block reads.

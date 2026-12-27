@@ -69,8 +69,10 @@ namespace UnityEngine
 
     public static class AudioAssetBundleExtensions
     {
+        internal static readonly List<(AssetBundle, bool)> Unloads = new();
         public static void Unload(this AssetBundle bundle, bool unloadAllObjects)
         {
+            Unloads.Add((bundle, unloadAllObjects));
         }
     }
 }

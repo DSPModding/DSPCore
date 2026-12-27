@@ -58,7 +58,7 @@ internal static partial class Program
         var directory = Directory.CreateDirectory(Path.Combine(BepInEx.Paths.ConfigPath, "DSPCore"));
         File.WriteAllText(Path.Combine(directory.FullName, "StableProtoIds.tsv"), "Tech\tmod\tpreferred\t1500\n");
         var mod = DspCore.Bind("mod", ModKind.Standard);
-        var data = mod.GetData();
+        var data = mod.TestPhase();
         var dynamicTech = data.CreateTech("dynamic");
         var next = data.CreateTech("tech-1951").PreTech("tech-1952").Matrix(6001, 10);
         var prior = data.CreateTech("tech-1952");
@@ -70,7 +70,7 @@ internal static partial class Program
         ProtoRegistrationRuntime.RebuildDerivedCaches();
         True(dynamicTech.Id is >= 9000 and < 12000 && occupied.Id >= 9000, "automatic tech range");
         Equal(1500, preferred.Id, "persisted ID wins over preference");
-        var updates = mod.GetData(CoreDataPhase.DataUpdates);
+        var updates = mod.TestPhase(CoreDataPhase.DataUpdates);
         True(updates.TryGetTechId("tech-1952", out int resolved), "layout reference resolves after Data");
         Equal(prior.Id, resolved, "edited prerequisite uses assigned ID");
         Equal(prior.Id, next.Proto.PreTechs.Single(), "new prerequisite uses assigned ID");
@@ -104,7 +104,7 @@ internal static partial class Program
         TechPageRuntime.OnFirstPredicate(() => installed++);
         var mod = DspCore.Bind("mod", ModKind.Standard);
         var other = DspCore.Bind("other", ModKind.Standard);
-        var data = mod.GetData();
+        var data = mod.TestPhase();
         var builder = data.CreateTech("visible").Hidden();
         var node = new UITechNode { techProto = builder.Proto };
         LDB.techs.dataArray = [node.techProto];
@@ -210,8 +210,8 @@ internal static partial class Program
 
     private static void TechRequirements()
     {
-        var data = DspCore.Bind("mod", ModKind.Standard).GetData();
-        var other = DspCore.Bind("other", ModKind.Standard).GetData();
+        var data = DspCore.Bind("mod", ModKind.Standard).TestPhase();
+        var other = DspCore.Bind("other", ModKind.Standard).TestPhase();
         var builder = data.CreateTech("target").HashNeeded(7200);
         True(builder.Proto.Published && builder.Proto.IsLabTech, "builder defaults");
         Equal(7200L, builder.Proto.HashNeeded, "explicit research cost");
@@ -256,9 +256,9 @@ internal static partial class Program
         var icon = UnityEngine.Sprite.Create(new(1, 1, UnityEngine.TextureFormat.ARGB32, true), default, default, 100);
         AccessTools.Field(typeof(TechProto), "_iconSprite")!.SetValue(parent, icon);
         var mod = DspCore.Bind("mod", ModKind.Standard);
-        var added = mod.GetData().CreateTech("new").PreTech(1303).Proto;
-        mod.DataUpdates(d => d.GetTech(2501)!.PreTechs = [2500, 11000]);
-        DspCore.Bind("mod.balance", ModKind.Standard).DataFinalFixes(d => d.GetTech(2501)!.SetPreTechsImplicit(1303));
+        var added = mod.TestPhase().CreateTech("new").PreTech(1303).Proto;
+        mod.ModifyProtos(d => d.GetTech(2501)!.PreTechs = [2500, 11000]);
+        DspCore.Bind("mod.balance", ModKind.Standard).FinalizeProtos(d => d.GetTech(2501)!.SetPreTechsImplicit(1303));
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataFinalFixes);
         ProtoRegistrationRuntime.RebuildDerivedCaches();
@@ -267,7 +267,7 @@ internal static partial class Program
         SequenceEqual(new[] { child }, other.postTechArray, "other mod parent refreshed");
         SequenceEqual(new[] { 1 }, descendant.unlockNeedItemArray, "implicit costs reach descendants");
         var unchanged = other.postTechArray;
-        Reject<InvalidOperationException>(() => mod.GetData().CreateTech("late"));
+        Reject<InvalidOperationException>(() => mod.TestPhase().CreateTech("late"));
         ProtoRegistrationRuntime.RebuildDerivedCaches();
         SequenceEqual(new[] { added }, parent.postTechArray, "vanilla parent gains registered child");
         SequenceEqual(new[] { parent }, added.preTechArray, "child gains vanilla parent");

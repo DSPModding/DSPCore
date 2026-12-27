@@ -4,7 +4,7 @@ Implement `IProductionProcess` to expose steady-state net flows and power for on
 
 ## Querying processes
 
-In `mod.DataPostLoad` or later, index only positive `Outputs` from available results. Preserve the machine item ID with each entry. A process may produce different rates on different machines. An unavailable result or an empty machine list contributes no source.
+In `mod.OnProtosLoaded` or later, index only positive `Outputs` from available results. Preserve the machine item ID with each entry. A process may produce different rates on different machines. An unavailable result or an empty machine list contributes no source.
 
 Request a snapshot on the game thread after prototypes load. This example evaluates each machine at 1800 items per minute with four points of acceleration. Omit `History` for offline planning.
 
@@ -71,4 +71,4 @@ The [tower walkthrough](Examples/CustomProductionProcess.md) and [C# example](Ex
 
 ### Composite assemblers
 
-In `Data`, declare `.AssemblerRecipeType(ERecipeType.Assemble, ERecipeType.Smelt, kind)` on the building, using `kind` from `mod.RegisterRecipeType("casting")`. The first call replaces inherited categories. Subsequent calls append unique entries. Query `GameEnums.CanMachineUseRecipe(itemId, recipeId)` after loading. Use `mod.RegisterRecipeTypeMatcher` for compatibility with native or dedicated enum values. Registering, replacing or removing a matcher advances `Production.Version`. Refresh cached process lists when the version changes. See [GameEnums](../../Content/GameEnums/README-EN.md).
+In `CreateProtos`, declare `.AssemblerRecipeType(ERecipeType.Assemble, ERecipeType.Smelt, kind)` on the building, using `kind` from `mod.RegisterRecipeType("casting")`. The first call replaces inherited categories. Subsequent calls append unique entries. Query `GameEnums.CanMachineUseRecipe(itemId, recipeId)` after loading. Use `mod.RegisterRecipeTypeMatcher` for compatibility with native or dedicated enum values. Registering, replacing or removing a matcher advances `Production.Version`. Refresh cached process lists when the version changes. See [GameEnums](../../Content/GameEnums/README-EN.md).

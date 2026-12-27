@@ -12,7 +12,7 @@ Items, recipes and technologies use their stable keys as default name keys. The 
 
 ## Icons, duration and build bar slots
 
-Mount icons in `Awake` with `mod.Resources.MountIconDirectory("icons", "Assets/Example/")`. All three builders take `.Icon("Assets/Example/chip")`. Set `IconPath` directly on existing prototypes during the data phases.
+Mount icons in `Awake` with `mod.Resources.FromDirectory(".").Mount("icons", "Assets/Example/")`. All three builders take `.Icon("Assets/Example/chip")`. Set `IconPath` directly on existing prototypes during the data phases.
 
 `TimeSeconds(0.125)` gives 8 ticks at 60 ticks per second. Half ticks round up with a one-tick minimum. Nonpositive or nonfinite durations and results above 21474 ticks (extra progress uses ticks × 100000) throw and leave the previous value intact. `ShowAsExplicit(false)` clears the Explicit flag enabled on new recipes. `Handcraft` and `Productive` control their respective flags independently. See [recipe types and machine keys](../GameEnums/README-EN.md).
 
@@ -22,12 +22,12 @@ Fixed `BuildBar(category, row, index)` slots report `builder.buildbar.failed` wi
 
 - **Ends hardcoded integer ID collisions**: Declare items, recipes, and techs with string keys (`"key"` locally, `"modGuid:key"` across mods). DSPCore automatically assigns safe runtime IDs strictly below DSP's `12000` vanilla array cap and records active mappings inside `.dspcore` saves.
 - **One-call building cloning**: `data.CloneBuilding(...)` clones the source `ItemProto`, allocates a free `ModelIndex`, deep-clones `ModelProto` and `PrefabDesc` arrays, and exposes `.ConfigurePrefab(...)` and `.ConfigureModel(...)` directly on the chain.
-- **Forward & cross-mod symbolic references**: `RecipeProtoBuilder` (`.Input(...)`, `.Output(...)`, `.UnlockByTech(...)`) and `TechProtoBuilder` (`.PreTech(...)`, `.UnlockRecipe(...)`) as well as research costs such as `new ItemAmount("com.other.mod:matrix", 10)` accept string keys and defer resolution until declarations finish in `Data`.
+- **Forward & cross-mod symbolic references**: `RecipeProtoBuilder` (`.Input(...)`, `.Output(...)`, `.UnlockByTech(...)`) and `TechProtoBuilder` (`.PreTech(...)`, `.UnlockRecipe(...)`) as well as research costs such as `new ItemAmount("com.other.mod:matrix", 10)` accept string keys and defer resolution until declarations finish in `CreateProtos`.
 - **Safe defaults & vanilla `Preload`**: Populates non-null arrays/strings, sets `TechProto.Published = true`, and runs vanilla `Preload`/`Preload2` automatically.
 
 ## Public APIs
 
-Declare new content in `mod.Data(data => ...)`.
+Declare new content in `mod.CreateProtos(data => ...)`.
 
 - `data.CreateItem("chip", EItemType.Component, 100, "Assets/quantum/chip", "chip", TabSlot.Vanilla(1).GridIndex(8, 1)).Name("chip.name")`
 - `data.CreateBuilding("mill", prefabPath, 50, "Assets/quantum/mill", "mill", TabSlot.Vanilla(2).GridIndex(8, 1)).Configure(item => item.DescFields = new[] { 1, 40 })`
@@ -74,4 +74,4 @@ Item and tech references accept integer IDs, local keys and `modGuid:key`. DSPCo
 - [FluentBuilders.md](Examples/FluentBuilders.md)
 - [FluentBuildersExample.cs](Examples/FluentBuildersExample.cs)
 
-Forward references are resolved at the end of `Data`. A missing ingredient or product rejects the whole recipe. A missing required research item, prerequisite or unlock rejects the technology and its dependents. Use `data.CloneBuilding` for an existing building and `data.CreateBuilding` for a new prefab.
+Forward references are resolved at the end of `CreateProtos`. A missing ingredient or product rejects the whole recipe. A missing required research item, prerequisite or unlock rejects the technology and its dependents. Use `data.CloneBuilding` for an existing building and `data.CreateBuilding` for a new prefab.

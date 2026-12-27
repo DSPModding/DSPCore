@@ -95,7 +95,7 @@ internal static class BuilderDeclarationBoundaryTests
 
     private static void ValidateBuilderConversions()
     {
-        var data = DspCore.Bind("builder.conversion", ModKind.Standard).GetData();
+        var data = DspCore.Bind("builder.conversion", ModKind.Standard).TestPhase();
         var part = data.CreateHiddenItem("part", EItemType.Material, 20);
         var make = data.CreateRecipe("make", ERecipeType.Assemble, 1, [new(1101)], [new(part)]);
         var research = data.CreateTech("research", ResearchCost.Hash(7200, new ItemAmount(6001, 10)));
@@ -127,7 +127,7 @@ internal static class BuilderDeclarationBoundaryTests
 
     private static void ValidateHiddenItems()
     {
-        var data = DspCore.Bind("builder.hidden", ModKind.Standard).GetData();
+        var data = DspCore.Bind("builder.hidden", ModKind.Standard).TestPhase();
         var count = DspCore.ProtoRegistration.GetAll().Count;
         Throws<ArgumentOutOfRangeException>(() => data.CreateHiddenItem("part", EItemType.Unknown, 5), "type");
         Throws<ArgumentOutOfRangeException>(() => data.CreateHiddenItem("part", EItemType.Material, 0), "stackSize");
@@ -148,7 +148,7 @@ internal static class BuilderDeclarationBoundaryTests
 
     private static void ValidateSignalAndTutorialIdentity()
     {
-        var data = DspCore.Bind("builder.identity", ModKind.Standard).GetData();
+        var data = DspCore.Bind("builder.identity", ModKind.Standard).TestPhase();
         Throws<ArgumentNullException>(() => data.CreateSignal(null!, "ready.png", 1101), "stableId");
         Throws<ArgumentNullException>(() => data.CreateTutorial(null!, "layout", "ready"), "stableId");
         var signal = data.CreateSignal(new ProtoStableId("ready", 913, ["old-ready"]), "ready.png", 1101);
@@ -165,7 +165,7 @@ internal static class BuilderDeclarationBoundaryTests
         True(!typeof(ModResourcePack).GetMethods().Any(m => m.Name.StartsWith("Bind", StringComparison.Ordinal) &&
             m.Name.EndsWith("IconToProto", StringComparison.Ordinal)), "generic icon binding stays internal");
         var mod = DspCore.Bind("builder.embedded", ModKind.Standard);
-        var data = mod.GetData();
+        var data = mod.TestPhase();
         var item = data.CreateHiddenItem("part", EItemType.Material, 20);
         var recipe = data.CreateRecipe("make", ERecipeType.Assemble, 1, [new(1101)], [new(item)]);
         var tech = data.CreateTech("research", ResearchCost.Hash(3600, new ItemAmount(6001)));
@@ -198,8 +198,8 @@ internal static class BuilderDeclarationBoundaryTests
 
     private static void ValidateStableClones()
     {
-        var a = DspCore.Bind("clone.a", ModKind.Standard).GetData();
-        var b = DspCore.Bind("clone.b", ModKind.Standard).GetData();
+        var a = DspCore.Bind("clone.a", ModKind.Standard).TestPhase();
+        var b = DspCore.Bind("clone.b", ModKind.Standard).TestPhase();
         var source = a.CreateItem("part").StackSize(17).IconTag("part1").Proto;
         b.CreateItem("part").StackSize(31);
         var local = b.CloneItem("local", "part");
@@ -224,7 +224,7 @@ internal static class BuilderDeclarationBoundaryTests
 
     private static void ValidateStableBuildingValidationBeforeAllocation()
     {
-        var data = DspCore.Bind("mod.stable.boundaries", ModKind.Standard).GetData();
+        var data = DspCore.Bind("mod.stable.boundaries", ModKind.Standard).TestPhase();
         var registryCount = DspCore.ProtoRegistration.GetAll().Count;
         var target = new ItemProto { ID = 1401 };
         Throws<ArgumentNullException>(
@@ -264,7 +264,7 @@ internal static class BuilderDeclarationBoundaryTests
         try
         {
             const string owner = "mod.builder.icons";
-            const string resourcePrefix = "Fixture.Icons.";
+            const string resourcePrefix = "Example.Icons.icons.";
             const string firstPrefix = "Assets/pending-builder/";
             const string secondPrefix = "Assets/pending-builder-other/";
             var firstPath = firstPrefix + "sample";

@@ -19,7 +19,7 @@
       "step": "03",
       "title": "原型四阶段",
       "when": "VFPreload 前后",
-      "summary": "Data 建新内容 → 首轮 Preload → DataUpdates 改已有 → DataFinalFixes 终修 → 二轮刷新派生缓存(maincraft/preTech)、建造栏、堆叠、增产与冲突检查 → DataPostLoad 只读查询。"
+      "summary": "CreateProtos 建新内容 → 首轮 Preload → ModifyProtos 改已有 → FinalizeProtos 终修 → 二轮刷新派生缓存(maincraft/preTech)、建造栏、堆叠、增产与冲突检查 → OnProtosLoaded 只读查询。"
     },
     {
       "id": "simulation",
@@ -47,7 +47,7 @@
     {
       "moduleId": "items-recipes-techs",
       "title": "四阶段共用 ProtoPhaseContext，编译期不拦错阶段",
-      "detail": "目前靠运行时抛错阻止在 DataUpdates 里调 CreateRecipe；是否拆出更新/只读阶段类型，让不该调的方法在代码补全里直接消失。"
+      "detail": "目前靠运行时抛错阻止在 ModifyProtos 里调 CreateRecipe；是否拆出更新/只读阶段类型，让不该调的方法在代码补全里直接消失。"
     },
     {
       "moduleId": "multiplayer",
@@ -82,7 +82,7 @@
       "id": "startup",
       "domain": "起步与基础",
       "name": "绑定、资源、翻译、图标与音频",
-      "summary": "一次绑定带走 GUID，统一挂载附属资源 DLL、8 国 JSON 翻译、虚拟图标路径、动态图集扩容与嵌入音频。",
+      "summary": "绑定后可同时打开多个 DLL、AssetBundle 和目录，按来源读取图标、翻译、内容文件与音频。",
       "patchMode": "常驻",
       "transpilerTypes": ["IconSetAtlasPatches", "LocalizationRuntimePatches"],
       "vanillaTargets": ["Resources", "IconSet", "Localization", "BGMController", "GameMain"],
@@ -90,28 +90,30 @@
         "DSPCore/Authoring/Foundation/Resources/Examples/ResourceRegistrationExample.cs",
         "DSPCore/Authoring/Foundation/Resources/Examples/EmbeddedTranslationExample.cs",
         "DSPCore/Authoring/Content/Icons/Examples/VirtualIconMountsExample.cs",
+        "DSPCore/Authoring/Content/Icons/Examples/IconSetRegistrationExample.cs",
         "DSPCore/Authoring/Foundation/Resources/Examples/EmbeddedAudioExample.cs"
       ],
       "apis": [
         { "class": "DspCore", "methods": ["Bind"] },
         { "class": "ModContext", "methods": ["SetDisplayName"] },
-        { "class": "ModResources", "methods": ["UseResourceAssembly"] },
-        { "class": "ModResourcePack", "methods": ["SetRootDirectory", "MountIconDirectory", "MountResourceAssembly", "MountAssetBundle", "AudioBank"] },
-        { "class": "ModLocalization", "methods": ["SetDefaultLanguage", "Load", "LoadTable", "SetText", "SetTexts"] }
+        { "class": "ResourceSource", "methods": ["Path", "Load", "ReadBytes", "TryReadBytes", "AudioBank", "Mount"] },
+        { "class": "ModResourcePack", "methods": ["FromAssembly", "FromAssetBundle", "FromDirectory", "MountAssetBundle", "AudioBank"] },
+        { "class": "ModLocalization", "methods": ["Add", "Load", "LoadTable", "SetTexts"] }
       ],
       "runtimeFlow": [
         { "step": "1", "title": "一次绑定", "desc": "Awake 调 DspCore.Bind(this) 读取插件元数据，后续 mod.* 自动带本模组 GUID。" },
-        { "step": "2", "title": "统一虚拟路径", "desc": "目录、附属资源 DLL 或 AB 包挂载到 Assets/<前缀>/，建造/原型/UI 共用同一路径。" },
-        { "step": "3", "title": "图集自动扩容", "desc": "图标超 625 槽时自动扩至 32²/40²/50²/64²，同步热补丁 3D 传送带/分拣器着色器。" },
-        { "step": "4", "title": "翻译回退与音频恢复", "desc": "按玩家可排序语言链回退，支持本地 tsv 覆盖；插件销毁时释放图标并恢复原版 BGM。" }
+        { "step": "2", "title": "按来源读取资源", "desc": "把 a.Path(\"icons/chip\") 直接传给物品。内容文件需要固定路径时，三种来源都用 source.Mount(\"icons\", prefix)。" },
+        { "step": "3", "title": "图集自动扩容", "desc": "创建或重建时按唯一图标数加 1 取平方根并向上取整，单边 25 至 64 格。625 个图标用 26×26，700 个用 27×27。" },
+        { "step": "4", "title": "翻译与音频恢复", "desc": "一个词条用 mod.Localization.Add，文件用 Load。界面用原版 Translate() 查询当前语言，缺译显示原键。同语言的 TSV 覆盖和已有原版文本保留。插件销毁时释放图标并恢复原版 BGM。" }
       ],
-      "multiMod": "各模组各自挂载独立路径前缀，同名翻译键不串台；图集超 625 槽时跨所有模组统一扩容。",
+      "multiMod": "同一相对路径按模组和来源隔离。翻译键全局共享，请使用独特的键名；所有模组共用图集，重复精灵或同一贴图区域只占一格。",
       "legacyNote": "检测到 CommonAPI 本地化注册时路由进同一翻译表，避免重复加载。",
       "limits": [
-        "64×64 动态图集与 DXBC 着色器热补丁尚未在真机多显卡/缩放下验证画面。"
+        "D3D11 补丁失败时沿用当前网格，初始为 25。最多容纳 4095 个图标，溢出指向空白 0 号格并警告。不同网格的游戏画面、显卡和缩放仍待实机验证。"
       ],
       "positiveTests": [
         "运行本机真实 RefreshTranslation：machine.key 依次切中文/英文/中文均正确变名，原始键保持不变。",
+        "单边 25 至 64 的图集逐格验证保留格和容量边界。本机八个着色器已离线核对 26、41、64 格的采样比例。",
         "文本图标 \\abcd01;、\\ABCD01-; 及大小写等效解析通过；LZ4、DXBC 补丁与 UnityFS 打包往返通过。",
         "BGM 覆盖后可正常恢复原版；迟注册翻译键触发刷新。"
       ],
@@ -121,7 +123,7 @@
       ],
       "evidence": "真实游戏托管方法 + 逻辑桩 + IL",
       "inGameGap": "未真机核对 64×64 动态图集 3D 渲染与切语言刷新已打开窗口。",
-      "backingTests": ["IconSetAtlasExpansionAndDxbcPatching", "IconMountIntegrityTests.Run", "AudioBankTests.Run", "LateLocalizationKeys", "LocalizationTables", "ResourceLifecycleRegression"]
+      "backingTests": ["IndependentResources", "IconSetAtlasExpansionAndDxbcPatching", "IconMountIntegrityTests.Run", "AudioBankTests.Run", "LateLocalizationKeys", "LocalizationTables", "ResourceLifecycleRegression"]
     },
     {
       "id": "interop-errors",
@@ -169,43 +171,46 @@
       "id": "items-recipes-techs",
       "domain": "游戏内容",
       "name": "物品、建筑、配方、科技与内容文件",
-      "summary": "四阶段原型管线、必填收齐的构建器、8 国 Vanilla 具名编号模板与编辑器 JSON 内容导入。",
+      "summary": "在 Awake 登记需要的回调。CreateProtos 新增，ModifyProtos 修改，FinalizeProtos 终修，OnProtosLoaded 只读查询。",
       "patchMode": "常驻（科技 3 项回调按需）",
       "transpilerTypes": ["TechPagePatches", "TechPrerequisitePatch", "TechVisibilityPatch"],
       "vanillaTargets": ["VFPreload", "ItemProto", "TechProto", "UITechTree", "UITechNode", "GameHistoryData"],
       "examples": [
+        "DSPCore/Authoring/Content/DataPhases/Examples/ProtoPhasesExample.cs",
         "DSPCore/Authoring/Content/Builders/Examples/PrecisionAssemblyExample.cs",
         "DSPCore/Authoring/Content/Builders/Examples/FluentBuildersExample.cs",
+        "DSPCore/Authoring/Content/Items/Examples/ItemAuthoringChainExample.cs",
         "DSPCore/Authoring/Content/DataPhases/Examples/ContentImportExample.cs",
         "DSPCore/Authoring/Content/DataPhases/Examples/content.json",
         "DSPCore/Authoring/Content/Techs/Examples/TechAuthoringExample.cs",
         "DSPCore/Authoring/Content/ProtoAccess/Examples/ProtoAccessExample.cs"
       ],
       "apis": [
-        { "class": "ModExtensions", "methods": ["Data", "DataUpdates", "DataFinalFixes", "DataPostLoad", "ImportContentFile", "ImportEmbeddedContent", "ImportContent"] },
+        { "class": "DataPhaseOptions", "methods": ["After", "Before", "Priority", "Purpose"] },
+        { "class": "ModExtensions", "methods": ["CreateProtos", "ModifyProtos", "FinalizeProtos", "OnProtosLoaded", "ImportContentFile", "ImportEmbeddedContent", "ImportContent"] },
         { "class": "ProtoPhaseContext", "methods": ["CreateItem", "CreateHiddenItem", "CloneBuilding", "CreateBuilding", "CreateRecipe", "CreateTech", "CreateSignal", "CreateTutorial", "GetItem", "TryGetItem", "RegisterLegacyId"] },
         { "class": "ProtoIds", "methods": ["TryGetItemId", "TryGetRecipeId", "TryGetTechId", "TryGetStableKey"] }
       ],
       "decisions": [
-        "Data / DataUpdates / DataFinalFixes / DataPostLoad 目前共用同一个 ProtoPhaseContext，靠运行期抛错禁止在 DataUpdates 调 CreateRecipe；是否拆开类型让编译期直接拦住。"
+        "CreateProtos / ModifyProtos / FinalizeProtos / OnProtosLoaded 目前共用同一个 ProtoPhaseContext，靠运行期抛错禁止在 ModifyProtos 调 CreateRecipe；是否拆开类型让编译期直接拦住。"
       ],
       "runtimeFlow": [
-        { "step": "1", "title": "Data 新建原型", "desc": "Create* 一次收齐必填数据并自动分配 <12000 稳定编号；CloneBuilding 一次克隆物品与模型。" },
-        { "step": "2", "title": "首轮初始化与跨模组修改", "desc": "首轮 Preload 后进 DataUpdates，按 After/Before 与 Priority 顺序修改已有原型。" },
-        { "step": "3", "title": "终修与缓存失效重算", "desc": "DataFinalFixes 后执行二轮刷新，交由原版重算 maincraft、preTech 与空图标配方回退。" },
-        { "step": "4", "title": "DataPostLoad 只读与 JSON 导入", "desc": "计算器等在 DataPostLoad 读最终结果；ContentFile 导入与 C# 共用同一套严格字段校验。" }
+        { "step": "1", "title": "CreateProtos 新建原型", "desc": "Create* 一次收齐必填数据并自动分配 <12000 稳定编号；CloneBuilding 一次克隆物品与模型。" },
+        { "step": "2", "title": "首轮初始化与跨模组修改", "desc": "首轮 Preload 后进入 ModifyProtos。用 .After(\"other.mod\") 指定对方 GUID，只调整这次回调的同阶段顺序。" },
+        { "step": "3", "title": "终修与缓存失效重算", "desc": "FinalizeProtos 后执行二轮刷新，交由原版重算 maincraft、preTech 与空图标配方回退。" },
+        { "step": "4", "title": "OnProtosLoaded 只读与 JSON 导入", "desc": "计算器等在 OnProtosLoaded 读最终结果；ContentFile 导入与 C# 共用同一套严格字段校验。" }
       ],
       "multiMod": "各模组新建原型自动分配不冲突编号；跨模组查找用 other.mod:key；同阶段支持显式 After/Before 排序。",
-      "legacyNote": "LDBTool 的 PreAdd / PostAdd 原型并入同一套 Data 管线，不重复插库。",
+      "legacyNote": "LDBTool 的 PreAdd / PostAdd 原型并入同一套 CreateProtos 管线，不重复插库。",
       "limits": [
-        "DataPostLoad 直接拿到的原版 ItemProto / RecipeProto 对象在 C# 层仍可变。"
+        "OnProtosLoaded 直接拿到的原版 ItemProto / RecipeProto 对象在 C# 层仍可变。"
       ],
       "positiveTests": [
         "1 建筑 + 2 组件 + 3 配方 + 1 科技完整走通 LDB 投射；ResearchCost.Seconds 与 Hash 换算一致。",
         "内容 JSON 的本地分页与跨模组限定分页分别准确落位；跨模组稳定键 O(1) 互查通过。"
       ],
       "negativeTests": [
-        "在 DataUpdates / DataFinalFixes 注册新原型直接抛错且不占编号；过期构建器不能再改堆叠。",
+        "在 ModifyProtos / FinalizeProtos 注册新原型直接抛错且不占编号；过期构建器不能再改堆叠。",
         "坏原料或坏解锁整条拒绝且不破坏相邻科技；JSON 拼错任意字段名（含可选字段）整文件拒绝且不改原版格位。"
       ],
       "evidence": "逻辑桩 + IL + 62 示例双配置编译",
@@ -676,7 +681,7 @@
       "apis": [],
       "runtimeFlow": [
         { "step": "1", "title": "界面与按键合并", "desc": "CommonAPI 的分页、按键、本地化与 BuildBarTool 建造栏并入 DSPCore，不出现重复按钮或冲突热键。" },
-        { "step": "2", "title": "原型统一入库", "desc": "LDBTool 注册的原型并入 DSPCore Data 阶段，与新模组共享编号表且不重复插入。" },
+        { "step": "2", "title": "原型统一入库", "desc": "LDBTool 注册的原型并入 DSPCore CreateProtos 阶段，与新模组共享编号表且不重复插入。" },
         { "step": "3", "title": "存档保留兼容", "desc": "未迁移的 DSPModSave 老模组照常读写 .moddsv；迁移后的新模组可按需导入旧 .moddsv 块。" }
       ],
       "multiMod": "旧模组与新 DSPCore 模组共享同一套分页/建造栏/原型编号表，不产生双重按钮或重复插库。",

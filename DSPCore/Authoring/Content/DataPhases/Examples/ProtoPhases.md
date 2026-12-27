@@ -11,22 +11,23 @@
 ## 关键参数
 
 - `mod`：首次绑定返回的 `ModContext`，阶段回调和声明沿用其归属。
+- `.After("other.mod")` 与 `.Before("last.mod")` 分别指定同阶段中要排在其后或其前的模组 GUID，重复调用可追加。
 - `configure`：阶段回调，DSPCore 在对应阶段执行并传入 `ProtoPhaseContext`。
-- `options.Priority`：同一阶段内的执行顺序，数值越小越早；相同 priority 保持注册顺序。
+- `.Priority(10)`：同一阶段内的执行顺序，数值越小越早；相同 priority 保持注册顺序。
 - `ProtoPhaseContext`：当前阶段上下文，提供 `RegisterItem`、`RegisterRecipe`、`RegisterTech` 和 `RegisterTutorial`；类型化注册会返回原 proto，便于链式继续配置。
-- `options.Purpose` 和 `purpose` 分别说明回调或原型的登记用途。
+- `.Purpose("调整配方")` 和 `purpose` 分别说明回调或原型的登记用途。
 
 ## 运行时前提
 
-启动时登记所需的回调。在 `Data` 中一起声明物品、配方和指引，在 `DataUpdates` 或 `DataFinalFixes` 中调整已初始化的配方，在 `DataPostLoad` 中只读查询最终类别。
+启动时登记所需的回调。在 `CreateProtos` 中一起声明物品、配方和指引，在 `ModifyProtos` 或 `FinalizeProtos` 中调整已初始化的配方，在 `OnProtosLoaded` 中只读查询最终类别。
 
-Declare prepared items, recipes and tutorials together in `Data`. Edit initialized recipes in `DataUpdates` or `DataFinalFixes` and read final categories in `DataPostLoad`.
+Declare prepared items, recipes and tutorials together in `CreateProtos`. Edit initialized recipes in `ModifyProtos` or `FinalizeProtos` and read final categories in `OnProtosLoaded`.
 
 建造栏、图标、本地化和游戏枚举扩展属于独立作者能力，应由 Proto 工作流在合适位置调用。
 
 ## 常见误用
 
-- 不要把所有更新都塞进 `DataFinalFixes`。
+- 不要把所有更新都塞进 `FinalizeProtos`。
 - 不要在已经进入某个阶段后再注册同阶段回调；阶段回调应在启动阶段声明完毕。
 - 不要在 ProtoRegistration 中承担 BuildBar 或 Icons 的职责。
 

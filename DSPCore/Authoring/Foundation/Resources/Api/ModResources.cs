@@ -19,21 +19,6 @@ public static partial class ModResources
     /// <summary>按虚拟路径查找已挂载的精灵。Finds a mounted sprite by virtual path.</summary>
     public static bool TryGetIcon(string path, out UnityEngine.Sprite sprite) => VirtualIcons.TryGet(path, out sprite);
 
-    /// <summary>从文件选择本模组的附属资源程序集，返回当前上下文。Selects this mod's companion resource assembly from a file and returns the current context.</summary>
-    public static ModContext UseResourceAssembly(this ModContext mod, string dllPathOrFileName)
-    {
-        if (mod == null) throw new ArgumentNullException(nameof(mod));
-        return mod.UseResourceAssembly(mod.Resources.LoadResourceAssembly(dllPathOrFileName));
-    }
-
-    /// <summary>选择已加载的程序集作为本模组的嵌入资源来源，返回当前上下文。Selects a loaded assembly for this mod's embedded resources and returns the current context.</summary>
-    public static ModContext UseResourceAssembly(this ModContext mod, Assembly assembly)
-    {
-        if (mod == null) throw new ArgumentNullException(nameof(mod));
-        mod.Resources.Assembly = assembly ?? throw new ArgumentNullException(nameof(assembly));
-        return mod;
-    }
-
     /// <summary>从模组资源根创建子资源包，默认沿用绑定程序集。Creates a pack relative to the mod root using the bound assembly by default.</summary>
     internal static ModResourcePack ResourcePack(this ModContext mod, string rootPath, Assembly? assembly = null)
     {

@@ -21,10 +21,10 @@ TabSlot machinesTab = mod.RegisterTab(
 
 `id` 是不含冒号的稳定本地标识，归属由 `mod` 提供。保留返回的 `TabSlot`，需要游戏分类编号时读取 `machinesTab.Value`。跨模组查询用 `TabSlot.TryGet("other.mod:machines", out var tab)`，只匹配指定模组。短 ID 仅在全局唯一时可用。
 
-`Value` 只代表本次运行的页码。保存布局时记录分页身份、行和列，加载时重新取槽位。其他模组可能稍后才登记分页。可选联动可在 `DataUpdates` 按限定键查询，命中后再移动已有物品。物品与分页可以分属不同模组。
+`Value` 只代表本次运行的页码。保存布局时记录分页身份、行和列，加载时重新取槽位。其他模组可能稍后才登记分页。可选联动可在 `ModifyProtos` 按限定键查询，命中后再移动已有物品。物品与分页可以分属不同模组。
 
 ```csharp
-mod.DataUpdates(data =>
+mod.ModifyProtos(data =>
 {
     if (TabSlot.TryGet("other.mod:machines", out var page))
         data.GetItem(2303).SetGridIndex(page, 1, 5);
@@ -33,10 +33,10 @@ mod.DataUpdates(data =>
 
 ## 复用科技图标
 
-复用原版科技图标时，在 `mod.Data` 阶段读取科技的 `IconPath`。下面使用 `zh-CN` 版 `Vanilla.cs` 模板。分页登记时复制当前路径。
+复用原版科技图标时，在 `mod.CreateProtos` 阶段读取科技的 `IconPath`。下面使用 `zh-CN` 版 `Vanilla.cs` 模板。分页登记时复制当前路径。
 
 ```csharp
-mod.Data(data =>
+mod.CreateProtos(data =>
 {
     mod.RegisterTab("FE.Tab", "分馏页面", data.GetTech(Vanilla.Tech.重氢分馏).IconPath);
 });
@@ -71,7 +71,7 @@ itemProto.GridIndex = TabSlot.Vanilla(1).GridIndex(row: 2, index: 3);
 
 ## 这个模块不负责什么
 
-- 不直接注册物品或配方；物品/配方仍通过 `mod.Data(...)` 注册，并用自己的 `GridIndex` 指向页面里的格子。
+- 不直接注册物品或配方；物品/配方仍通过 `mod.CreateProtos(...)` 注册，并用自己的 `GridIndex` 指向页面里的格子。
 - 不支持所有 DSP UI 表面；当前覆盖原版物品选择器、配方选择器、制造器窗口、信号选择器和标签图标选择器。
 - 蓝图图标、描述图标和智能输入框图标等复用原版 signal/tag picker 的界面会受益。DSPCore 不按 GenesisBook、OrbitalRing、FE 等插件 GUID 跳过分页按钮注入；真正自建且不复用原版 picker 的第三方界面需要专门适配。
 - 不创建图标或本地化；需要图标和文本时分别使用 Icons 与 Resources。

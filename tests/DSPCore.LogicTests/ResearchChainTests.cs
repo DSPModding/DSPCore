@@ -11,9 +11,9 @@ internal static partial class Program
         try
         {
             var firstMod = DspCore.Bind("research.a", ModKind.Standard);
-            var a = firstMod.GetData();
+            var a = firstMod.TestPhase();
             var secondMod = DspCore.Bind("research.b", ModKind.Standard);
-            var b = secondMod.GetData();
+            var b = secondMod.TestPhase();
             var first = a.CreateItem("lab").ResearchSpeedMultiplier(1.5f).ResearchSpeedMultiplier(1.5f);
             var second = b.CreateItem("lab").ResearchSpeedMultiplier(2f);
             Reject<InvalidOperationException>(() => first.ResearchSpeedMultiplier(3));

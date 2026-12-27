@@ -13,7 +13,7 @@ namespace DSPCore.LogicTests;
 
 internal static partial class Program
 {
-    private static void DataPostLoadPhaseAndVanillaRefresh()
+    private static void OnProtosLoadedAndVanillaRefresh()
     {
         var order = new List<string>();
         var vanillaItem = new ItemProto { ID = 1001, Name = "Iron" };
@@ -27,25 +27,29 @@ internal static partial class Program
         ProtoRegistrationRuntime.ResetForTests();
         var writer = DspCore.Bind("mod.a", ModKind.Standard);
         var reader = DspCore.Bind("mod.b", ModKind.Standard);
-        writer.GetData().RegisterItem("machine", registeredItem);
-
-        writer.Data(_ => order.Add("data"));
-        writer.DataUpdates(_ => order.Add("updates"));
-        writer.DataFinalFixes(ctx =>
+        writer.CreateProtos(ctx =>
+        {
+            ctx.RegisterItem("machine", registeredItem);
+            order.Add("data");
+        });
+        False(ProtoIds.TryGetItemId("mod.a:machine", out _), "scheduling must not register an item during startup");
+        writer.ModifyProtos(_ => order.Add("updates"));
+        writer.FinalizeProtos(ctx =>
         {
             order.Add("final");
             ctx.RefreshVanillaProtos();
         });
-        reader.DataPostLoad(ctx =>
+        reader.OnProtosLoaded(ctx =>
         {
             False(ctx.CanMutate, "PostLoad is read-only");
             Reject<InvalidOperationException>(ctx.RefreshVanillaProtos);
             True(ReferenceEquals(ctx.GetItem("mod.a:machine"), registeredItem) && registeredItem.PreloadCalls == 3, "foreign reader sees the initialized object");
             order.Add("post.b");
-        }, o => o.After("mod.a"));
-        writer.DataPostLoad(_ => order.Add("post.a"));
+        }).After("mod.a");
+        writer.OnProtosLoaded(_ => order.Add("post.a"));
 
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.Data);
+        Reject<InvalidOperationException>(() => writer.CreateProtos(_ => { }));
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataUpdates);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.DataFinalFixes);
         // Initial publication, one explicit refresh, then finalization must all refresh the same graph.
@@ -57,6 +61,7 @@ internal static partial class Program
         Equal(3, vanillaTech.PreloadCalls, "tech preload follows relationship changes");
         Equal(3, vanillaTech.Preload2Calls, "tech second pass paired with preload");
 
+        ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.PostLoad);
         ProtoRegistrationRuntime.ApplyPhase(CoreDataPhase.PostLoad);
         SequenceEqual(new[] { "data", "updates", "final", "post.a", "post.b" }, order, "PostLoad runs after FinalFixes and respects after ordering");
     }

@@ -602,7 +602,6 @@ internal static class OptionPageRuntime
                     var state = OptionRuntime.PreviewState(option, PendingValues);
                     if (!state.Visible) continue;
                     if (option.OnClick != null) Add(new ButtonRow(option));
-                    else if (IsFallbackOrderOption(option)) Add(new FallbackOrderRow(option, GetPendingValue(option), state.Editable));
                     else rows.Option(option, state.Editable);
                 }
             }
@@ -613,88 +612,6 @@ internal static class OptionPageRuntime
     private abstract record PageRow(float Height)
     {
         public abstract void Build(RectTransform parent, float y, float width);
-    }
-
-    private static bool IsFallbackOrderOption(OptionDescriptor option)
-    {
-        return string.Equals(option.OwnerModGuid, DSPCorePlugin.PluginGuid, StringComparison.Ordinal) &&
-               string.Equals(option.Section, LocalizationRuntime.FallbackOptionSection, StringComparison.Ordinal) &&
-               string.Equals(option.Key, LocalizationRuntime.FallbackOptionKey, StringComparison.Ordinal);
-    }
-
-    private sealed record FallbackOrderRow(OptionDescriptor Option, string CurrentOrder, bool Editable) : PageRow(FallbackHeaderHeight + LocalizationFallbackPolicy.DefaultOrder.Length * FallbackItemHeight + 16f)
-    {
-        private const float FallbackHeaderHeight = 56f;
-        private const float FallbackItemHeight = 32f;
-
-        public override void Build(RectTransform parent, float y, float width)
-        {
-            var displayName = Option.DisplayName ?? Option.Key;
-            displayName = OptionRuntime.ResolveLabel(displayName);
-            var tooltip = OptionRuntime.ResolveTooltip(Option);
-            tooltip = tooltip != null ? OptionRuntime.ResolveLabel(tooltip) : string.Empty;
-
-            UiPageLayout.AddCenteredText(parent, 12f, y, width - ResetWidth - 28f, 24f,
-                displayName, UiPageLayout.BodyFontSize, UiTextTone.Title, TextAnchor.MiddleLeft,
-                "dspcore-fallback-title", wrap: false);
-            if (!string.IsNullOrEmpty(tooltip))
-            {
-                UiPageLayout.AddCenteredText(parent, 12f, y + 24f, width - ResetWidth - 28f, 26f,
-                    tooltip, UiPageLayout.HintFontSize, UiTextTone.Muted, TextAnchor.MiddleLeft, "dspcore-fallback-tip",
-                    wrap: true);
-            }
-
-            if (Option.CanReset && Editable)
-            {
-                AddButton(parent, width - ResetWidth, y + 18f, ResetWidth, OptionText.Reset.Translate(), () =>
-                {
-                    SetPendingValue(Option, LocalizationFallbackPolicy.DefaultOrderString);
-                });
-            }
-
-            var tokens = LocalizationFallbackPolicy.NormalizeOrder(CurrentOrder);
-            var editable = Editable;
-            var listTop = y + FallbackHeaderHeight;
-            var listPanel = UiPageLayout.CreateFlatPanel(parent, 12f, listTop, width - 24f,
-                tokens.Length * FallbackItemHeight + 8f,
-                "dspcore-fallback-card", UiPageLayout.SidebarFillColor, showFrame: false);
-            UiPageLayout.AddHorizontalDivider(listPanel, 0f, 0f, width - 24f, UiPageLayout.RowDividerColor, 1f, "dspcore-fallback-top-line");
-            var isChinese = Localization.isZHCN;
-            var upLabel = isChinese ? "上移" : "Up";
-            var downLabel = isChinese ? "下移" : "Down";
-
-            for (int i = 0; i < tokens.Length; i++)
-            {
-                var itemIndex = i;
-                var itemY = 4f + i * FallbackItemHeight;
-                var label = (i + 1).ToString(CultureInfo.InvariantCulture) + ". " + LocalizationFallbackPolicy.GetTokenDisplayLabel(tokens[i], isChinese);
-                var tone = string.Equals(tokens[i], LocalizationFallbackPolicy.KeyToken, StringComparison.Ordinal)
-                    ? UiTextTone.Accent
-                    : UiTextTone.Body;
-
-                UiPageLayout.AddCenteredText(listPanel, 12f, itemY, width - 196f, FallbackItemHeight,
-                    label, UiPageLayout.BodyFontSize, tone, TextAnchor.MiddleLeft, "dspcore-fallback-item-" + i,
-                    wrap: false);
-
-                if (editable && i > 0)
-                {
-                    AddButton(listPanel, width - 166f, itemY + FallbackItemHeight * 0.5f, 64f, upLabel, () =>
-                    {
-                        var next = LocalizationFallbackPolicy.Move(GetPendingValue(Option), itemIndex, -1);
-                        SetPendingValue(Option, next);
-                    });
-                }
-
-                if (editable && i + 1 < tokens.Length)
-                {
-                    AddButton(listPanel, width - 96f, itemY + FallbackItemHeight * 0.5f, 64f, downLabel, () =>
-                    {
-                        var next = LocalizationFallbackPolicy.Move(GetPendingValue(Option), itemIndex, 1);
-                        SetPendingValue(Option, next);
-                    });
-                }
-            }
-        }
     }
 
     private sealed record GroupRow(string Title, int Index) : PageRow(GroupHeight)

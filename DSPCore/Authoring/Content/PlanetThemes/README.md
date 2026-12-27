@@ -11,7 +11,7 @@ PlanetThemes 模块让模组作者以确定顺序修改原版或自定义星球�
 
 ## 快速上手
 
-在启动期或可写数据回调中登记修改器，最晚在 `DataFinalFixes` 结束前完成。修改器内使用传入的主题。封闭后追加修改器或用扩展方法改写保留的主题会抛出 `InvalidOperationException`。见[珍奇矿示例](Examples/RareVein.md)。
+在启动期或可写数据回调中登记修改器，最晚在 `FinalizeProtos` 结束前完成。修改器内使用传入的主题。封闭后追加修改器或用扩展方法改写保留的主题会抛出 `InvalidOperationException`。见[珍奇矿示例](Examples/RareVein.md)。
 
 ```csharp
 var mod = DspCore.Bind(this);

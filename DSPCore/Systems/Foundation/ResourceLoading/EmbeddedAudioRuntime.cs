@@ -10,7 +10,8 @@ internal sealed class EmbeddedAudioRuntime
 {
     private const string BgmRootPath = "Audios/BGM";
     private const string BgmTemplatePath = "Audios/BGM/universe-1";
-    private readonly Assembly assembly;
+    private readonly ResourceSource? source;
+    private readonly Assembly? assembly;
     private readonly string resourceName;
     private readonly string[] trackNames;
     private readonly List<AudioSource> sources = new();
@@ -28,8 +29,9 @@ internal sealed class EmbeddedAudioRuntime
     private float restoreFadeTime;
     private float volumeScale = 1f;
 
-    internal EmbeddedAudioRuntime(Assembly assembly, string resourceName, string[] trackNames)
+    internal EmbeddedAudioRuntime(ResourceSource? source, Assembly? assembly, string resourceName, string[] trackNames)
     {
+        this.source = source;
         this.assembly = assembly;
         this.resourceName = resourceName;
         this.trackNames = trackNames;
@@ -81,10 +83,11 @@ internal sealed class EmbeddedAudioRuntime
         // Unity can read an AssetBundle stream again while loading individual clips.
         try
         {
-            stream = assembly.GetManifestResourceStream(resourceName);
+            stream = source == null ? assembly!.GetManifestResourceStream(resourceName)
+                : source.OpenRead(resourceName);
             if (stream == null || (bundle = AssetBundle.LoadFromStream(stream)) == null)
             {
-                DspCore.Logger?.LogWarning($"Cannot load embedded audio bundle {resourceName} from {assembly.GetName().Name}.");
+                DspCore.Logger?.LogWarning($"Cannot load embedded audio bundle {resourceName}.");
                 return false;
             }
             foreach (string name in trackNames)

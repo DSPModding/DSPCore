@@ -4,7 +4,7 @@
 
 ## 计算器查询
 
-在 `mod.DataPostLoad` 或之后，只将可用结果中正净产量的 `Outputs` 纳入产物索引。每条记录保留建筑物品编号，同一过程在不同机器上的速率可能不同。机器列表为空或求值不可用时跳过。
+在 `mod.OnProtosLoaded` 或之后，只将可用结果中正净产量的 `Outputs` 纳入产物索引。每条记录保留建筑物品编号，同一过程在不同机器上的速率可能不同。机器列表为空或求值不可用时跳过。
 
 等原型加载完成后，在游戏主线程获取快照。下面按每分钟 1800 件、4 点加速试算所有机器，省略 `History` 即可离线查询。
 
@@ -71,4 +71,4 @@ foreach (var machine in process.MachineItemIds)
 
 ### 复合制造台
 
-新建筑在 `Data` 中用 `.AssemblerRecipeType(ERecipeType.Assemble, ERecipeType.Smelt, kind)` 声明类别，`kind` 来自 `mod.RegisterRecipeType("casting")`。首次调用替换继承值，再次调用追加去重。加载后用 `GameEnums.CanMachineUseRecipe(itemId, recipeId)` 查询。`mod.RegisterRecipeTypeMatcher` 用于兼容原版或已有独立枚举值。注册、替换或移除匹配器都会递增 `Production.Version`。计算器应在版本变化后重新获取生产过程列表。见[配方类型](../../Content/GameEnums/README.md)。
+新建筑在 `CreateProtos` 中用 `.AssemblerRecipeType(ERecipeType.Assemble, ERecipeType.Smelt, kind)` 声明类别，`kind` 来自 `mod.RegisterRecipeType("casting")`。首次调用替换继承值，再次调用追加去重。加载后用 `GameEnums.CanMachineUseRecipe(itemId, recipeId)` 查询。`mod.RegisterRecipeTypeMatcher` 用于兼容原版或已有独立枚举值。注册、替换或移除匹配器都会递增 `Production.Version`。计算器应在版本变化后重新获取生产过程列表。见[配方类型](../../Content/GameEnums/README.md)。

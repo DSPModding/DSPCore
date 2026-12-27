@@ -16,9 +16,9 @@ internal static partial class Program
             var b = DspCore.Bind("scope.b", ModKind.Standard, "beta");
             var item = new ItemProto { ID = 9501, DescFields = [80] };
             var recipe = new RecipeProto { ID = 9502 };
-            True(ReferenceEquals(item, a.GetData().RegisterItem("machine", item)), "same item returned");
+            True(ReferenceEquals(item, a.TestPhase().RegisterItem("machine", item)), "same item returned");
             Equal(9501, item.ID, "stable item inherits its prepared ID");
-            True(ReferenceEquals(recipe, b.GetData().RegisterRecipe(recipe)), "same recipe returned");
+            True(ReferenceEquals(recipe, b.TestPhase().RegisterRecipe(recipe)), "same recipe returned");
             var entries = DspCore.ProtoRegistration.GetAll();
             Equal("scope.a", entries.Single(x => x.Proto == item).OwnerModGuid, "item owner");
             Equal("scope.b", entries.Single(x => x.Proto == recipe).OwnerModGuid, "recipe owner");

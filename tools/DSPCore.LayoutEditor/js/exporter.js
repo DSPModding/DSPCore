@@ -87,7 +87,7 @@
     this.store = store;
     this.onToast = onToast || function () {};
     this.activeTab = 'csharp'; // csharp | patch | full | diff
-    this.csharpPhase = 'DataUpdates'; // DataUpdates | DataFinalFixes
+    this.csharpPhase = 'ModifyProtos'; // ModifyProtos | FinalizeProtos
     this.modFilter = '__modified__'; // __modified__ | __all__ | <modGuid>
 
     this.el = {
@@ -406,8 +406,8 @@
 
     if (newTechs.length > 0) {
       lines.push('');
-      lines.push('    // --- 新建科技节点模板（建议放在 mod.Data(...) 阶段并补充本地化 Key）---');
-      lines.push('    mod.Data(data =>');
+      lines.push('    // --- 新建科技节点模板（建议放在 mod.CreateProtos(...) 阶段并补充本地化 Key）---');
+      lines.push('    mod.CreateProtos(data =>');
       lines.push('    {');
       for (var nt = 0; nt < newTechs.length; nt++) {
         var c = newTechs[nt].current;

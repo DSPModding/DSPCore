@@ -13,7 +13,6 @@ internal static partial class Program
     {
         DspCore.ResetForTests();
         LocalizationRuntime.ResetForTests();
-        LocalizationFallbackPolicy.ResetForTests();
         try
         {
             UnattendedAudioBank();
@@ -23,7 +22,6 @@ internal static partial class Program
         finally
         {
             LocalizationRuntime.ResetForTests();
-            LocalizationFallbackPolicy.ResetForTests();
             DspCore.ResetForTests();
         }
     }
@@ -138,23 +136,24 @@ internal static partial class Program
         Localization.CurrentLanguageLCID = Localization.LCID_FRFR;
         LocalizationRuntime.ApplyLanguage(1);
         const string key = "mod.late.label";
-        mod.Localization.SetDefaultLanguage("zh-CN").SetText(key, "zh-CN", "中文").SetText(key, "en-US", "English");
+        mod.Localization.Add(key, en: "English", zh: "中文");
         LocalizationRuntime.ApplyPendingChanges();
         int slot = Localization.namesIndexer[key];
-        Equal("中文", Localization.currentStrings[slot], "new key reaches active language without reloading");
+        Equal(key, Localization.currentStrings[slot], "untranslated French table receives the key");
         Equal("English", Localization.strings[0][slot], "inactive language is also updated");
         Equal(2f, Localization.currentFloats[0], "vanilla number survives resize");
         Equal(2, Localization.currentFloats.Length, "active numeric table follows the new key");
         DspCore.Resources.RegisterLocalizationOverride(new LocalizationEntry(key, "en", "Player", "player"));
-        mod.Localization.SetText(key, "en_US", "Edited").SetDefaultLanguage("en").SetText("base", "en", "Base");
+        mod.Localization.Add(key, en: "Edited").Add("base", en: "Base");
         LocalizationRuntime.ApplyPendingChanges();
-        Equal("Player", Localization.currentStrings[slot], "late default change uses the player override");
+        Equal(key, Localization.currentStrings[slot], "English override does not change French text");
+        Equal("Player", Localization.strings[0][slot], "same-language override wins over late edit");
         Equal("Original", Localization.currentStrings[0], "single-language edit leaves other vanilla languages alone");
         Equal("Base", Localization.strings[0][0], "inactive vanilla slot sees the explicit edit");
 
-        static bool Lookup() => ModResources.Translate(key) == "Player" && ModResources.Translate(key, "de-DE") == "Player"
+        static bool Lookup() => ModResources.Translate(key) == key && ModResources.Translate(key, "de-DE") == key
             && ModResources.TryTranslate(key, out var text, "en_US") && text == "Player" && !ModResources.TryTranslate(key, out _, "fr-FR");
-        True(Lookup(), "direct, fallback and untranslated lookups agree with the tables");
+        True(Lookup(), "direct, overridden and untranslated lookups agree with the tables");
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < 100; i++)
         {

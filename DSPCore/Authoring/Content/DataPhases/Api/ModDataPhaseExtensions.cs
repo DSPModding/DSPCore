@@ -1,76 +1,72 @@
 using System;
-using System.Collections.Generic;
+using System.Linq;
+using PhaseAction = DSPCore.ProtoRegistryFacade.ProtoPhaseAction;
 
 namespace DSPCore;
 
 /// <summary>设置单次数据阶段回调的顺序与用途。Configures ordering and purpose for one data phase callback.</summary>
 public sealed class DataPhaseOptions
 {
-    internal DataPhaseOptions() { }
-    internal List<string> AfterMods { get; } = new();
-    internal List<string> BeforeMods { get; } = new();
+    private readonly ProtoRegistryFacade registry;
+    private readonly int index;
 
-    /// <summary>在指定模组之后执行。Runs after the specified mods.</summary>
-    public DataPhaseOptions After(params string[] modGuids)
+    internal DataPhaseOptions(ProtoRegistryFacade registry, int index)
     {
-        AfterMods.AddRange(modGuids);
+        this.registry = registry;
+        this.index = index;
+    }
+
+    /// <summary>只让本次回调排在对方模组的同阶段回调之后。Runs this callback after the other mod's callbacks in this phase.</summary>
+    public DataPhaseOptions After(string otherModGuid) =>
+        Update(action => action with { AfterMods = Append(action.AfterMods, otherModGuid) });
+
+    /// <summary>只让本次回调排在对方模组的同阶段回调之前。Runs this callback before the other mod's callbacks in this phase.</summary>
+    public DataPhaseOptions Before(string otherModGuid) =>
+        Update(action => action with { BeforeMods = Append(action.BeforeMods, otherModGuid) });
+
+    /// <summary>设置本次回调的优先级，就绪时数值小者优先，默认零。Sets this callback's priority, with lower values first among ready callbacks and zero by default.</summary>
+    public DataPhaseOptions Priority(int priority) => Update(action => action with { Priority = priority });
+
+    /// <summary>记录本次回调的用途，供诊断使用。Describes this callback for diagnostics.</summary>
+    public DataPhaseOptions Purpose(string purpose) => Update(action => action with { Purpose = purpose });
+
+    private DataPhaseOptions Update(Func<PhaseAction, PhaseAction> change)
+    {
+        registry.UpdatePhaseAction(index, change);
         return this;
     }
 
-    /// <summary>在指定模组之前执行。Runs before the specified mods.</summary>
-    public DataPhaseOptions Before(params string[] modGuids)
+    private static string[] Append(string[] existing, string guid)
     {
-        BeforeMods.AddRange(modGuids);
-        return this;
+        if (string.IsNullOrWhiteSpace(guid)) return existing;
+        guid = guid.Trim();
+        return Array.IndexOf(existing, guid) >= 0 ? existing : existing.Concat(new[] { guid }).ToArray();
     }
-
-    /// <summary>可执行回调中数值小者优先，默认为零。Lower values run first among ready callbacks and default to zero.</summary>
-    public int Priority { get; set; }
-
-    /// <summary>记录本次回调的用途。Describes the purpose of this callback.</summary>
-    public string? Purpose { get; set; }
 }
 
 /// <summary>绑定模组的注册与配置入口。Registers and configures features for a bound mod.</summary>
 public static partial class ModExtensions
 {
-    /// <summary>获取原型视图。只有调度前的 Data 视图允许即时登记。Gets a proto view. Only a startup Data view permits immediate registration.</summary>
-    public static ProtoPhaseContext GetData(this ModContext mod, CoreDataPhase phase = CoreDataPhase.Data)
+    /// <summary>登记新增原型的回调，在首轮初始化前执行。Registers a callback to create protos before their first initialization.</summary>
+    public static DataPhaseOptions CreateProtos(this ModContext mod, Action<ProtoPhaseContext> configure) =>
+        Register(mod, CoreDataPhase.Data, configure);
+
+    /// <summary>首轮初始化后修改已有原型。Modifies existing protos after initial preload.</summary>
+    public static DataPhaseOptions ModifyProtos(this ModContext mod, Action<ProtoPhaseContext> configure) =>
+        Register(mod, CoreDataPhase.DataUpdates, configure);
+
+    /// <summary>重建派生缓存前对已有原型做最终修正。Finalizes existing protos before rebuilding derived caches.</summary>
+    public static DataPhaseOptions FinalizeProtos(this ModContext mod, Action<ProtoPhaseContext> configure) =>
+        Register(mod, CoreDataPhase.DataFinalFixes, configure);
+
+    /// <summary>在模型加载与派生缓存重建后执行一次只读查询回调。Runs a read-only callback once after model loading and derived cache rebuilds.</summary>
+    public static DataPhaseOptions OnProtosLoaded(this ModContext mod, Action<ProtoPhaseContext> configure) =>
+        Register(mod, CoreDataPhase.PostLoad, configure);
+
+    private static DataPhaseOptions Register(ModContext mod, CoreDataPhase phase, Action<ProtoPhaseContext> configure)
     {
         if (mod == null) throw new ArgumentNullException(nameof(mod));
-        if (phase is < CoreDataPhase.Data or > CoreDataPhase.PostLoad) throw new ArgumentOutOfRangeException(nameof(phase));
-        return new ProtoPhaseContext(mod.Guid, phase, DspCore.ProtoRegistration);
-    }
-
-    /// <summary>注册初始数据声明回调。Registers an initial data declaration callback.</summary>
-    public static void Data(this ModContext mod, Action<ProtoPhaseContext> configure, Action<DataPhaseOptions>? options = null) =>
-        Register(mod, CoreDataPhase.Data, configure, options);
-
-    /// <summary>注册跨模组数据更新回调。Registers a cross-mod data update callback.</summary>
-    public static void DataUpdates(this ModContext mod, Action<ProtoPhaseContext> configure, Action<DataPhaseOptions>? options = null) =>
-        Register(mod, CoreDataPhase.DataUpdates, configure, options);
-
-    /// <summary>注册最终数据修正回调。Registers a final data adjustment callback.</summary>
-    public static void DataFinalFixes(this ModContext mod, Action<ProtoPhaseContext> configure, Action<DataPhaseOptions>? options = null) =>
-        Register(mod, CoreDataPhase.DataFinalFixes, configure, options);
-
-    /// <summary>在模型加载与派生缓存重建后执行。Runs after model loading and derived cache rebuilds.</summary>
-    public static void DataPostLoad(this ModContext mod, Action<ProtoPhaseContext> configure, Action<DataPhaseOptions>? options = null) =>
-        Register(mod, CoreDataPhase.PostLoad, configure, options);
-
-    private static void Register(ModContext mod, CoreDataPhase phase, Action<ProtoPhaseContext> configure, Action<DataPhaseOptions>? options)
-    {
-        if (mod == null) throw new ArgumentNullException(nameof(mod));
-        if (configure == null) throw new ArgumentNullException(nameof(configure));
-        if (options == null)
-        {
-            DspCore.ProtoRegistration.RegisterPhaseAction(mod.Guid, phase, configure);
-            return;
-        }
-
-        var settings = new DataPhaseOptions();
-        options(settings);
-        DspCore.ProtoRegistration.RegisterPhaseAction(mod.Guid, phase, configure, settings.AfterMods, settings.BeforeMods,
-            settings.Priority, settings.Purpose);
+        var registry = DspCore.ProtoRegistration;
+        return new DataPhaseOptions(registry, registry.RegisterPhaseAction(mod.Guid, phase, configure));
     }
 }
